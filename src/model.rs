@@ -119,6 +119,10 @@ pub struct Item {
     /// Anything else worth a line in the preview, in display order.
     pub detail: Vec<(String, String)>,
     pub access: Access,
+    /// Listed under `discover.skip`: fleet runs nothing there, not even when
+    /// asked to from the browser.
+    #[serde(default)]
+    pub skipped: bool,
 }
 
 impl Item {
@@ -145,6 +149,7 @@ impl Item {
             image: None,
             detail: Vec::new(),
             access: Access::None,
+            skipped: false,
         }
     }
 

@@ -163,6 +163,16 @@ fn pipeline() {
 
     let trap = find(&one, "pve:lab:103");
     assert!(trap.detail.iter().any(|(_, v)| v.contains("discover.skip")));
+    // Its node knows its address from ARP, but the browser must not be able
+    // to use it: no shell, no logs, and no automatic peek.
+    assert!(trap.skipped);
+    assert_eq!(trap.access, Access::None);
+    assert!(crate::actions::shell(trap).is_none());
+    assert!(crate::actions::logs(trap).is_none());
+    assert!(crate::actions::peek(trap).is_none());
+    // An address nobody has confirmed is no place for an automatic read.
+    assert!(matches!(moved.access, Access::Machine { verified: false, .. }), "{:?}", moved.access);
+    assert!(crate::actions::peek(moved).is_none());
     let island = find(&one, "pve:lab:105");
     assert_eq!(island.state, State::Unknown, "a guest on an offline node is not known to be anything");
 

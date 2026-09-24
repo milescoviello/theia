@@ -19,6 +19,9 @@ fn login_shell() -> String {
 
 /// A shell on the machine, or inside the container.
 pub fn shell(it: &Item) -> Option<Action> {
+    if it.skipped {
+        return None;
+    }
     match &it.access {
         Access::Machine { via, .. } => Some(match via {
             Via::Local => {
@@ -51,6 +54,9 @@ pub fn shell(it: &Item) -> Option<Action> {
 
 /// Follow the logs: the container's own, or the machine's journal.
 pub fn logs(it: &Item) -> Option<Action> {
+    if it.skipped {
+        return None;
+    }
     let (via, cmd) = match &it.access {
         Access::Machine { via, .. } => (via, "journalctl -f -n 200".to_string()),
         Access::Container { via, docker, container } => {
@@ -61,16 +67,22 @@ pub fn logs(it: &Item) -> Option<Action> {
     Some(Action { argv: ssh::argv(via, &cmd, true), shown: ssh::describe(via, &cmd, true) })
 }
 
-/// The last lines of the same logs, for the preview.
+/// The last lines of the same logs, for the preview. This runs by itself
+/// whenever the cursor rests on an item, so it only ever goes where a read
+/// has already succeeded: never to an address nobody has confirmed, which
+/// might be a different machine, or one that refused every login already.
 pub fn peek(it: &Item) -> Option<(Via, String, &'static str)> {
+    if it.skipped {
+        return None;
+    }
     match &it.access {
-        Access::Machine { via, .. } => {
+        Access::Machine { via, verified: true } => {
             Some((via.clone(), "journalctl -n 40 -p warning --no-pager -o short 2>&1".into(), "recent warnings"))
         }
         Access::Container { via, docker, container } => {
             Some((via.clone(), format!("{docker} logs --tail 40 {} 2>&1", quote(container)), "recent log"))
         }
-        Access::None => None,
+        _ => None,
     }
 }
 
@@ -145,6 +157,7 @@ pub fn url(snap: &Snapshot, it: &Item) -> Option<String> {
         None => it.primary_ip()?.to_string(),
     };
     let scheme = if matches!(port, 443 | 8443 | 9443 | 8006) { "https" } else { "http" };
+    let host = if host.contains(':') { format!("[{host}]") } else { host };
     Some(format!("{scheme}://{host}:{port}"))
 }
 

@@ -219,6 +219,10 @@ impl App {
     fn act(&mut self, which: char) -> Outcome {
         let Some(it) = self.selected() else { return Outcome::Continue };
         let name = it.name.clone();
+        if it.skipped {
+            self.say(format!("{name} is listed under discover.skip, so fleet runs nothing there"));
+            return Outcome::Continue;
+        }
         if which == 's' && matches!(it.kind, Kind::Container | Kind::Vm | Kind::Lxc) && it.state == State::Stopped {
             let hint = if it.kind == Kind::Container { "; l shows its last logs" } else { "" };
             self.say(format!("{name} is not running{hint}"));

@@ -936,6 +936,11 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                     it.access = Access::Machine { via: Via::Pct { node: t.clone(), vmid }, verified: true };
                 }
             }
+            // Last, so nothing above can have left a way in behind.
+            if cfg.discover.skips(&it.name, vmid) {
+                it.skipped = true;
+                it.access = Access::None;
+            }
             if let Some(n) = guest_notes.remove(&g) {
                 it.detail.extend(n);
             }

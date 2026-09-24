@@ -24,7 +24,7 @@ for d in /sys/class/net/*; do
   [ -e "$d" ] || continue
   n=${d##*/}
   printf '%s %s' "$n" "$(cat "$d/address" 2>/dev/null)"
-  ip -4 -o addr show dev "$n" 2>/dev/null | awk '{printf " %s", $4}'
+  ip -4 addr show dev "$n" 2>/dev/null | awk '$1 == "inet" {printf " %s", $2}'
   echo
 done
 D=
@@ -139,8 +139,13 @@ struct PsLine {
     #[serde(rename = "ID")]
     id: String,
     names: String,
+    // Older Docker leaves some of these out of `{{json .}}`; a missing field
+    // must not make the whole container vanish from the list.
+    #[serde(default)]
     image: String,
+    #[serde(default)]
     state: String,
+    #[serde(default)]
     status: String,
     #[serde(default)]
     ports: String,
@@ -364,6 +369,11 @@ pub fn parse_ports(s: &str) -> (Vec<u16>, Option<String>) {
             None => ("", host),
         };
         let Some(port) = port.split('-').next().and_then(|p| p.parse::<u16>().ok()) else { continue };
+        // Bound to loopback, it can only be reached from the machine itself,
+        // so it is no address to open from here.
+        if addr.starts_with("127.") || addr == "::1" {
+            continue;
+        }
         if !ports.contains(&port) {
             ports.push(port);
         }
@@ -479,7 +489,9 @@ cpu  150 0 150 900 0 0 0 0 0 0
         assert_eq!(parse_ports(""), (vec![], None));
         assert_eq!(parse_ports("9000/tcp"), (vec![], None));
         assert_eq!(parse_ports("192.0.2.5:8888->8080/tcp"), (vec![8888], Some("192.0.2.5".into())));
-        assert_eq!(parse_ports("0.0.0.0:53->53/udp, 0.0.0.0:53->53/tcp, 127.0.0.1:81->80/tcp"), (vec![53, 81], None));
+        assert_eq!(parse_ports("0.0.0.0:53->53/udp, 0.0.0.0:53->53/tcp, 127.0.0.1:81->80/tcp"), (vec![53], None));
+        assert_eq!(parse_ports("127.0.0.1:81->80/tcp"), (vec![], None));
+        assert_eq!(parse_ports("[2001:db8::5]:8080->80/tcp"), (vec![8080], Some("2001:db8::5".into())));
         assert_eq!(parse_ports("0.0.0.0:6881-6883->6881-6883/tcp"), (vec![6881], None));
     }
 
