@@ -58,8 +58,8 @@ impl Iface {
     /// address anyone would use to reach the machine.
     pub fn is_virtual(&self) -> bool {
         const PREFIXES: [&str; 17] = [
-            "lo", "docker", "br-", "veth", "virbr", "cni", "flannel", "cali", "kube-", "vxlan", "weave",
-            "podman", "lxcbr", "tap", "fwbr", "fwpr", "fwln",
+            "lo", "docker", "br-", "veth", "virbr", "cni", "flannel", "cali", "kube-", "vxlan", "weave", "podman",
+            "lxcbr", "tap", "fwbr", "fwpr", "fwln",
         ];
         PREFIXES.iter().any(|p| self.name.starts_with(p))
     }
@@ -96,7 +96,10 @@ pub enum Docker {
     Absent,
     /// Installed, but this user may not talk to it (and has no passwordless sudo).
     Denied(String),
-    Present { cmd: String, containers: Vec<Container> },
+    Present {
+        cmd: String,
+        containers: Vec<Container>,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -171,9 +174,7 @@ pub fn parse(out: &str) -> Report {
             "now" => r.now = one.and_then(|l| l.parse().ok()),
             "hostname" => r.hostname = one,
             "os" => r.os = one,
-            "uptime" => {
-                r.uptime = one.and_then(|l| l.split_whitespace().next()?.parse::<f64>().ok()).map(|f| f as u64)
-            }
+            "uptime" => r.uptime = one.and_then(|l| l.split_whitespace().next()?.parse::<f64>().ok()).map(|f| f as u64),
             "nproc" => r.cores = one.and_then(|l| l.parse().ok()),
             "mem" => {
                 for line in body.lines() {
@@ -215,10 +216,7 @@ pub fn parse(out: &str) -> Report {
         r.cpu = cpu_between(&stat_lines[0], &stat_lines[1]);
     }
     if let Some(cmd) = docker_cmd {
-        let containers = ps
-            .into_iter()
-            .map(|p| container(p, &inspect, &stats, r.cores, r.mem_total))
-            .collect();
+        let containers = ps.into_iter().map(|p| container(p, &inspect, &stats, r.cores, r.mem_total)).collect();
         r.docker = Docker::Present { cmd, containers };
     }
     r
@@ -337,10 +335,8 @@ fn container(
         c.mem = parts.next().and_then(parse_size);
         // Without a limit Docker reports the host's memory as the limit;
         // that is not a limit, so it is not shown as one.
-        c.mem_limit = parts
-            .next()
-            .and_then(parse_size)
-            .filter(|lim| mem_total.map_or(true, |t| (*lim as f64) < t as f64 * 0.98));
+        c.mem_limit =
+            parts.next().and_then(parse_size).filter(|lim| mem_total.is_none_or(|t| (*lim as f64) < t as f64 * 0.98));
     }
     c
 }

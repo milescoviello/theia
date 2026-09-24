@@ -1,7 +1,7 @@
 //! Browser state and what each key does to it. Drawing lives in `ui`.
 
 use crate::actions::{self, Action};
-use crate::model::{Item, Snapshot, State};
+use crate::model::{Item, Kind, Snapshot, State};
 use crate::tree::{self, Row, Sort};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
@@ -36,6 +36,10 @@ pub struct App {
     pub problems_only: bool,
     pub hide_stopped: bool,
     pub preview: bool,
+    /// Set by the renderer: too small for a preview beside or below the list.
+    pub small: bool,
+    /// On a small terminal, the preview shown instead of the list.
+    pub zoom: bool,
     pub help: bool,
     pub mouse: bool,
     pub refreshing: bool,
@@ -65,6 +69,8 @@ impl App {
             problems_only: false,
             hide_stopped: false,
             preview: true,
+            small: false,
+            zoom: false,
             help: false,
             mouse,
             refreshing: false,
@@ -213,6 +219,11 @@ impl App {
     fn act(&mut self, which: char) -> Outcome {
         let Some(it) = self.selected() else { return Outcome::Continue };
         let name = it.name.clone();
+        if which == 's' && matches!(it.kind, Kind::Container | Kind::Vm | Kind::Lxc) && it.state == State::Stopped {
+            let hint = if it.kind == Kind::Container { "; l shows its last logs" } else { "" };
+            self.say(format!("{name} is not running{hint}"));
+            return Outcome::Continue;
+        }
         let action = match which {
             's' => actions::shell(it),
             _ => actions::logs(it),
@@ -275,6 +286,7 @@ impl App {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         match k.code {
             KeyCode::Char('q') => return Outcome::Quit,
+            KeyCode::Esc if self.small && self.zoom => self.zoom = false,
             KeyCode::Esc => {
                 if !self.filter.is_empty() || self.problems_only {
                     self.filter.clear();
@@ -313,6 +325,7 @@ impl App {
                 self.rebuild();
                 self.say(format!("sorted by {}", self.sort.label()));
             }
+            KeyCode::Char('p') if self.small => self.zoom = !self.zoom,
             KeyCode::Char('p') => self.preview = !self.preview,
             KeyCode::Char('?') => self.help = true,
             KeyCode::Char('M') => {
@@ -328,9 +341,11 @@ impl App {
                 let collapse = self.collapsed.is_empty();
                 self.collapsed.clear();
                 if collapse {
+                    // Everything that holds containers: guests and hosts, not nodes.
                     for r in &self.rows {
-                        if r.has_children && r.depth == 1 {
-                            self.collapsed.insert(self.snap.items[r.idx].id.clone());
+                        let it = &self.snap.items[r.idx];
+                        if r.has_children && it.kind != Kind::Node {
+                            self.collapsed.insert(it.id.clone());
                         }
                     }
                 }
@@ -371,7 +386,8 @@ impl App {
     /// The selected item's peek is wanted if the cursor has rested on it and
     /// what we have is missing or old.
     pub fn wanted_peek(&self) -> Option<String> {
-        if !self.preview || self.moved_at.elapsed() < Duration::from_millis(250) {
+        let shown = if self.small { self.zoom } else { self.preview };
+        if !shown || self.moved_at.elapsed() < Duration::from_millis(250) {
             return None;
         }
         let it = self.selected()?;
@@ -394,17 +410,13 @@ pub fn matches_word(snap: &Snapshot, it: &Item, w: &str) -> bool {
         || it.image.as_deref().is_some_and(has)
         || it.addrs.iter().any(|a| a.ip.starts_with(w))
         || has(&it.status)
-        || it
-            .parent
-            .as_deref()
-            .and_then(|p| snap.items.iter().find(|x| x.id == p))
-            .is_some_and(|p| has(&p.name))
+        || it.parent.as_deref().and_then(|p| snap.items.iter().find(|x| x.id == p)).is_some_and(|p| has(&p.name))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Addr, Kind};
+    use crate::model::Addr;
 
     #[test]
     fn search_is_literal() {

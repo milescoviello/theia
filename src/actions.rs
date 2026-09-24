@@ -53,7 +53,9 @@ pub fn shell(it: &Item) -> Option<Action> {
 pub fn logs(it: &Item) -> Option<Action> {
     let (via, cmd) = match &it.access {
         Access::Machine { via, .. } => (via, "journalctl -f -n 200".to_string()),
-        Access::Container { via, docker, container } => (via, format!("{docker} logs -f --tail 200 {}", quote(container))),
+        Access::Container { via, docker, container } => {
+            (via, format!("{docker} logs -f --tail 200 {}", quote(container)))
+        }
         Access::None => return None,
     };
     Some(Action { argv: ssh::argv(via, &cmd, true), shown: ssh::describe(via, &cmd, true) })
@@ -62,11 +64,9 @@ pub fn logs(it: &Item) -> Option<Action> {
 /// The last lines of the same logs, for the preview.
 pub fn peek(it: &Item) -> Option<(Via, String, &'static str)> {
     match &it.access {
-        Access::Machine { via, .. } => Some((
-            via.clone(),
-            "journalctl -n 40 -p warning --no-pager -o short 2>&1".into(),
-            "recent warnings",
-        )),
+        Access::Machine { via, .. } => {
+            Some((via.clone(), "journalctl -n 40 -p warning --no-pager -o short 2>&1".into(), "recent warnings"))
+        }
         Access::Container { via, docker, container } => {
             Some((via.clone(), format!("{docker} logs --tail 40 {} 2>&1", quote(container)), "recent log"))
         }
@@ -196,11 +196,18 @@ mod tests {
     #[test]
     fn shell_commands() {
         let mut c = Item::new("c", Kind::Container, "web", "t", 0);
-        c.access = Access::Container { via: Via::Ssh { target: "me@192.0.2.9".into() }, docker: "docker".into(), container: "web".into() };
+        c.access = Access::Container {
+            via: Via::Ssh { target: "me@192.0.2.9".into() },
+            docker: "docker".into(),
+            container: "web".into(),
+        };
         let a = shell(&c).unwrap();
         assert_eq!(a.argv[0], "ssh");
         assert!(a.argv.contains(&"-t".to_string()));
-        assert_eq!(a.argv.last().unwrap(), "sh -c 'docker exec -it web sh -c '\\''command -v bash >/dev/null 2>&1 && exec bash || exec sh'\\'''");
+        assert_eq!(
+            a.argv.last().unwrap(),
+            "sh -c 'docker exec -it web sh -c '\\''command -v bash >/dev/null 2>&1 && exec bash || exec sh'\\'''"
+        );
         let mut m = Item::new("m", Kind::Vm, "m", "t", 0);
         m.access = Access::Machine { via: Via::Ssh { target: "me@192.0.2.9".into() }, verified: true };
         let a = shell(&m).unwrap();

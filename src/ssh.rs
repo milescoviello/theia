@@ -44,7 +44,10 @@ fn ssh_opts(interactive: bool) -> Vec<String> {
     } else {
         // Never stop to ask for a password or a host key: a read that needs
         // a human is a read that fails, and says why.
-        v.extend(["-o", "BatchMode=yes", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", "-T"].map(String::from));
+        v.extend(
+            ["-o", "BatchMode=yes", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", "-T"]
+                .map(String::from),
+        );
     }
     v
 }
@@ -193,7 +196,7 @@ pub fn run(via: &Via, script: &str, timeout: Duration) -> Result<Output> {
 }
 
 pub fn last_line(s: &str) -> Option<&str> {
-    s.lines().map(str::trim).filter(|l| !l.is_empty()).last()
+    s.lines().map(str::trim).rfind(|l| !l.is_empty())
 }
 
 #[cfg(test)]

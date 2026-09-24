@@ -48,10 +48,7 @@ pub fn sections(out: &str) -> Vec<Section> {
 }
 
 pub fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 /// One line of what a refresh did, for `--check`.
@@ -91,10 +88,7 @@ impl Discovery {
     }
 
     pub fn load() -> Discovery {
-        std::fs::read_to_string(Self::path())
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+        std::fs::read_to_string(Self::path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
     }
 
     pub fn save(&self) {
@@ -184,7 +178,12 @@ impl Cluster {
     }
 }
 
-fn read_cluster(p: &Proxmox, timeout: Duration, skip: &(dyn Fn(&str, u32) -> bool + Sync), reads: &mut Vec<Read>) -> Result<Cluster, String> {
+fn read_cluster(
+    p: &Proxmox,
+    timeout: Duration,
+    skip: &(dyn Fn(&str, u32) -> bool + Sync),
+    reads: &mut Vec<Read>,
+) -> Result<Cluster, String> {
     let source = format!("pve {}", p.nodes.first().map(String::as_str).unwrap_or("?"));
     let mut errors = Vec::new();
     for target in &p.nodes {
@@ -196,7 +195,13 @@ fn read_cluster(p: &Proxmox, timeout: Duration, skip: &(dyn Fn(&str, u32) -> boo
         let main = match parsed {
             Ok(m) => m,
             Err(e) => {
-                reads.push(Read { what: "proxmox".into(), via: target.clone(), ok: false, ms: t.elapsed().as_millis(), note: e.clone() });
+                reads.push(Read {
+                    what: "proxmox".into(),
+                    via: target.clone(),
+                    ok: false,
+                    ms: t.elapsed().as_millis(),
+                    note: e.clone(),
+                });
                 errors.push(format!("{target}: {e}"));
                 continue;
             }
@@ -209,7 +214,8 @@ fn read_cluster(p: &Proxmox, timeout: Duration, skip: &(dyn Fn(&str, u32) -> boo
             ms: t.elapsed().as_millis(),
             note: format!("{} nodes, {} guests", main.nodes.len(), guests),
         });
-        let name = main.cluster.clone().or_else(|| main.nodes.first().map(|n| n.name.clone())).unwrap_or_else(|| "pve".into());
+        let name =
+            main.cluster.clone().or_else(|| main.nodes.first().map(|n| n.name.clone())).unwrap_or_else(|| "pve".into());
         let user = target_user(target);
         let mut node_target = HashMap::new();
         for n in &main.nodes {
@@ -231,7 +237,11 @@ fn read_cluster(p: &Proxmox, timeout: Duration, skip: &(dyn Fn(&str, u32) -> boo
                     let agent: Vec<u32> = main
                         .resources
                         .iter()
-                        .filter(|r| r.kind == "qemu" && r.node.as_deref() == Some(&n.name) && r.status.as_deref() == Some("running"))
+                        .filter(|r| {
+                            r.kind == "qemu"
+                                && r.node.as_deref() == Some(&n.name)
+                                && r.status.as_deref() == Some("running")
+                        })
                         .filter(|r| !skip(r.name.as_deref().unwrap_or(""), r.vmid.unwrap_or(0)))
                         .filter_map(|r| r.vmid)
                         .filter(|id| main.confs.get(id).is_some_and(|c| c.agent))
@@ -248,14 +258,29 @@ fn read_cluster(p: &Proxmox, timeout: Duration, skip: &(dyn Fn(&str, u32) -> boo
             let mut extra = BTreeMap::new();
             for h in handles {
                 let (name, via, ms, r) = h.join().expect("node read");
-                let target = match &via { Via::Ssh { target } => target.clone(), _ => String::new() };
+                let target = match &via {
+                    Via::Ssh { target } => target.clone(),
+                    _ => String::new(),
+                };
                 match r {
                     Ok(out) => {
                         let x = pve::parse_node(&out.stdout);
-                        reads.push(Read { what: format!("node {name}"), via: target, ok: true, ms, note: format!("{} arp entries", x.neigh.len()) });
+                        reads.push(Read {
+                            what: format!("node {name}"),
+                            via: target,
+                            ok: true,
+                            ms,
+                            note: format!("{} arp entries", x.neigh.len()),
+                        });
                         extra.insert(name, x);
                     }
-                    Err(e) => reads.push(Read { what: format!("node {name}"), via: target, ok: false, ms, note: e.to_string() }),
+                    Err(e) => reads.push(Read {
+                        what: format!("node {name}"),
+                        via: target,
+                        ok: false,
+                        ms,
+                        note: e.to_string(),
+                    }),
                 }
             }
             extra
@@ -286,7 +311,9 @@ fn source_of(who: &Who) -> String {
 
 fn via_of(who: &Who) -> Via {
     match who {
-        Who::Host(t) | Who::Override { target: t, .. } | Who::Cached { target: t, .. } => Via::Ssh { target: t.clone() },
+        Who::Host(t) | Who::Override { target: t, .. } | Who::Cached { target: t, .. } => {
+            Via::Ssh { target: t.clone() }
+        }
         Who::Local => Via::Local,
     }
 }
@@ -305,6 +332,12 @@ fn report_note(r: &Report) -> String {
         Docker::Absent => who,
     }
 }
+
+/// A first-round read: who was asked, what came back, how long it took (ms).
+type FirstRead = (Who, Result<Report, String>, u128);
+
+/// A machine successfully entered: its report, the way in, and how it was found.
+type Entered = (Report, Via, String);
 
 /// A report attached to a guest or node, and how it was obtained.
 struct Attached {
@@ -341,48 +374,47 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
         }
     }
 
-    let (clusters, first): (Vec<Result<Cluster, String>>, Vec<(Who, Result<Report, String>, u128)>) =
-        std::thread::scope(|s| {
-            let ch: Vec<_> = cfg
-                .proxmox
-                .iter()
-                .map(|p| {
-                    s.spawn(move || {
-                        let mut r = Vec::new();
-                        let skip = |name: &str, vmid: u32| cfg.discover.skips(name, vmid);
-                        let c = read_cluster(p, timeout, &skip, &mut r);
-                        (c, r)
-                    })
+    let (clusters, first): (Vec<Result<Cluster, String>>, Vec<FirstRead>) = std::thread::scope(|s| {
+        let ch: Vec<_> = cfg
+            .proxmox
+            .iter()
+            .map(|p| {
+                s.spawn(move || {
+                    let mut r = Vec::new();
+                    let skip = |name: &str, vmid: u32| cfg.discover.skips(name, vmid);
+                    let c = read_cluster(p, timeout, &skip, &mut r);
+                    (c, r)
                 })
-                .collect();
-            let rh: Vec<_> = who
-                .iter()
-                .cloned()
-                .map(|w| {
-                    s.spawn(move || {
-                        let (r, ms) = read_report(&via_of(&w), timeout);
-                        (w, r, ms)
-                    })
+            })
+            .collect();
+        let rh: Vec<_> = who
+            .iter()
+            .cloned()
+            .map(|w| {
+                s.spawn(move || {
+                    let (r, ms) = read_report(&via_of(&w), timeout);
+                    (w, r, ms)
                 })
-                .collect();
-            let arp = s.spawn(|| ssh::run(&Via::Local, "ip -j neigh 2>/dev/null || ip neigh", Duration::from_secs(3)));
-            let mut clusters = Vec::new();
-            for h in ch {
-                let (c, r) = h.join().expect("cluster read");
-                reads.extend(r);
-                clusters.push(c);
+            })
+            .collect();
+        let arp = s.spawn(|| ssh::run(&Via::Local, "ip -j neigh 2>/dev/null || ip neigh", Duration::from_secs(3)));
+        let mut clusters = Vec::new();
+        for h in ch {
+            let (c, r) = h.join().expect("cluster read");
+            reads.extend(r);
+            clusters.push(c);
+        }
+        let first: Vec<_> = rh.into_iter().map(|h| h.join().expect("report read")).collect();
+        // This machine's own ARP table is one more witness for guests the
+        // nodes haven't talked to lately.
+        if let Ok(out) = arp.join().expect("arp") {
+            let neigh = pve::parse_neigh(&out.stdout);
+            for c in clusters.iter_mut().flatten() {
+                c.extra.entry("this machine".into()).or_default().neigh.extend(neigh.iter().cloned());
             }
-            let first: Vec<_> = rh.into_iter().map(|h| h.join().expect("report read")).collect();
-            // This machine's own ARP table is one more witness for guests the
-            // nodes haven't talked to lately.
-            if let Ok(out) = arp.join().expect("arp") {
-                let neigh = pve::parse_neigh(&out.stdout);
-                for c in clusters.iter_mut().flatten() {
-                    c.extra.entry("this machine".into()).or_default().neigh.extend(neigh.iter().cloned());
-                }
-            }
-            (clusters, first)
-        });
+        }
+        (clusters, first)
+    });
 
     let mut ok: Vec<Cluster> = Vec::new();
     let mut failed: HashSet<String> = HashSet::new();
@@ -406,7 +438,8 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
         }
     }
     let find_guest = |r: &Report| -> Result<Option<(usize, u32)>, String> {
-        let mut hits: Vec<(usize, u32)> = r.macs().iter().filter_map(|m| by_mac.get(m.as_str())).flatten().copied().collect();
+        let mut hits: Vec<(usize, u32)> =
+            r.macs().iter().filter_map(|m| by_mac.get(m.as_str())).flatten().copied().collect();
         hits.sort_unstable();
         hits.dedup();
         match hits.len() {
@@ -455,10 +488,13 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
         };
         reads.push(Read {
             what,
-            via: ssh::describe(&via, "", false).trim().to_string(),
+            via: target_desc(&via),
             ok: r.is_ok(),
             ms,
-            note: match &r { Ok(rep) => report_note(rep), Err(e) => e.clone() },
+            note: match &r {
+                Ok(rep) => report_note(rep),
+                Err(e) => e.clone(),
+            },
         });
         let rep = match r {
             Ok(rep) => rep,
@@ -473,7 +509,10 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                             let vmid: u32 = key.strip_prefix(&format!("{}/", c.name))?.parse().ok()?;
                             Some((ci, vmid))
                         }) {
-                            guest_notes.entry((ci, vmid)).or_default().push(("inside".into(), format!("could not read this round: {e}")));
+                            guest_notes
+                                .entry((ci, vmid))
+                                .or_default()
+                                .push(("inside".into(), format!("could not read this round: {e}")));
                         }
                     }
                     Who::Override { matches, target } => {
@@ -484,7 +523,10 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                             })
                         });
                         match wanted {
-                            Some(g) => guest_notes.entry(g).or_default().push(("inside".into(), format!("could not read {target}: {e}"))),
+                            Some(g) => guest_notes
+                                .entry(g)
+                                .or_default()
+                                .push(("inside".into(), format!("could not read {target}: {e}"))),
                             None => notes.push(format!("[[guest]] {target}: {e}")),
                         }
                     }
@@ -500,7 +542,10 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                             })
                         });
                         match placed {
-                            Some(g) => guest_notes.entry(g).or_default().push(("inside".into(), format!("could not read {}: {e}", target_desc(&via)))),
+                            Some(g) => guest_notes
+                                .entry(g)
+                                .or_default()
+                                .push(("inside".into(), format!("could not read {}: {e}", target_desc(&via)))),
                             None => loose.push((w, Err(e))),
                         }
                     }
@@ -515,19 +560,28 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                 loose.push((w, Ok(rep)));
             }
             (Who::Override { matches, target }, Ok(g)) => {
-                let wanted = ok.iter().enumerate().flat_map(|(ci, c)| {
-                    c.main.resources.iter().filter(|r| r.kind == "qemu" || r.kind == "lxc").filter_map(move |r| {
-                        let (vmid, name) = (r.vmid?, r.name.as_deref().unwrap_or(""));
-                        matches.matches(name, vmid).then_some((ci, vmid))
+                let wanted = ok
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(ci, c)| {
+                        c.main.resources.iter().filter(|r| r.kind == "qemu" || r.kind == "lxc").filter_map(move |r| {
+                            let (vmid, name) = (r.vmid?, r.name.as_deref().unwrap_or(""));
+                            matches.matches(name, vmid).then_some((ci, vmid))
+                        })
                     })
-                }).next();
+                    .next();
                 match (wanted, g) {
                     (Some(want), Some(got)) if want == got => {
-                        attached.insert(want, Attached { report: rep, via, source, how: format!("over ssh as {target} (from config)") });
+                        attached.insert(
+                            want,
+                            Attached { report: rep, via, source, how: format!("over ssh as {target} (from config)") },
+                        );
                     }
                     (Some(want), _) => guest_notes.entry(want).or_default().push((
                         "config".into(),
-                        format!("{target} reached a different machine (its MACs don't match this guest), so it is not used"),
+                        format!(
+                            "{target} reached a different machine (its MACs don't match this guest), so it is not used"
+                        ),
                     )),
                     (None, _) => notes.push(format!("[[guest]] {target}: no guest matches it")),
                 }
@@ -539,7 +593,12 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                 });
                 match (expected, g) {
                     (Some(e), Some(got)) if e == got => {
-                        attached.entry(e).or_insert(Attached { report: rep, via, source, how: format!("over ssh as {target}") });
+                        attached.entry(e).or_insert(Attached {
+                            report: rep,
+                            via,
+                            source,
+                            how: format!("over ssh as {target}"),
+                        });
                     }
                     (Some(_), _) => {
                         // The address now belongs to something else. Forget it
@@ -613,7 +672,10 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                     continue;
                 }
                 if cfg.discover.skips(name, vmid) {
-                    guest_notes.entry(g).or_default().push(("inside".into(), "not looked at: listed under discover.skip".into()));
+                    guest_notes
+                        .entry(g)
+                        .or_default()
+                        .push(("inside".into(), "not looked at: listed under discover.skip".into()));
                     continue;
                 }
                 if cfg.guest.iter().any(|x| x.matches.matches(name, vmid)) {
@@ -637,7 +699,10 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                 if !due {
                     if let Some(p) = disc.guests.get(&key) {
                         if p.target.is_none() && p.covered_by.is_none() && !p.why.is_empty() {
-                            guest_notes.entry(g).or_default().push(("inside".into(), format!("not entered: {}", p.why)));
+                            guest_notes
+                                .entry(g)
+                                .or_default()
+                                .push(("inside".into(), format!("not entered: {}", p.why)));
                         }
                     }
                     continue;
@@ -655,7 +720,7 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
         }
     }
 
-    let second: Vec<(Job, Result<(Report, Via, String), String>, u128)> = std::thread::scope(|s| {
+    let second: Vec<(Job, Result<Entered, String>, u128)> = std::thread::scope(|s| {
         let handles: Vec<_> = jobs
             .into_iter()
             .map(|job| {
@@ -686,10 +751,13 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                 let source = format!("guest {}", key_of(g.0, g.1));
                 reads.push(Read {
                     what: format!("lxc {}", key_of(g.0, g.1)),
-                    via: ssh::describe(&via, "", false).trim().to_string(),
+                    via: target_desc(&via),
                     ok: r.is_ok(),
                     ms,
-                    note: match &r { Ok((rep, _, _)) => report_note(rep), Err(e) => e.clone() },
+                    note: match &r {
+                        Ok((rep, _, _)) => report_note(rep),
+                        Err(e) => e.clone(),
+                    },
                 });
                 match r {
                     Ok((report, via, how)) => {
@@ -697,7 +765,10 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                     }
                     Err(e) => {
                         failed.insert(source);
-                        guest_notes.entry(g).or_default().push(("inside".into(), format!("could not read with pct exec: {e}")));
+                        guest_notes
+                            .entry(g)
+                            .or_default()
+                            .push(("inside".into(), format!("could not read with pct exec: {e}")));
                     }
                 }
             }
@@ -711,13 +782,25 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                 match r {
                     Ok((report, via, how)) => {
                         let target = target_desc(&via);
-                        reads.push(Read { what: format!("discover {key}"), via: target.clone(), ok: true, ms, note: report_note(&report) });
+                        reads.push(Read {
+                            what: format!("discover {key}"),
+                            via: target.clone(),
+                            ok: true,
+                            ms,
+                            note: report_note(&report),
+                        });
                         e.target = Some(target);
                         e.why.clear();
                         attached.insert(g, Attached { report, via, source: format!("guest {key}"), how });
                     }
                     Err(why) => {
-                        reads.push(Read { what: format!("discover {key}"), via: String::new(), ok: false, ms, note: why.clone() });
+                        reads.push(Read {
+                            what: format!("discover {key}"),
+                            via: String::new(),
+                            ok: false,
+                            ms,
+                            note: why.clone(),
+                        });
                         e.target = None;
                         e.why = why.clone();
                         guest_notes.entry(g).or_default().push(("inside".into(), format!("not entered: {why}")));
@@ -755,14 +838,19 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
             }
             items.push(it);
         }
-        let mut guests: Vec<&pve::Res> =
-            c.main.resources.iter().filter(|r| (r.kind == "qemu" || r.kind == "lxc") && r.template != Some(1.0)).collect();
+        let mut guests: Vec<&pve::Res> = c
+            .main
+            .resources
+            .iter()
+            .filter(|r| (r.kind == "qemu" || r.kind == "lxc") && r.template != Some(1.0))
+            .collect();
         guests.sort_by_key(|r| r.vmid);
         for r in guests {
             let Some(vmid) = r.vmid else { continue };
             let g = (ci, vmid);
             let kind = if r.kind == "lxc" { Kind::Lxc } else { Kind::Vm };
-            let mut it = Item::new(c.guest_id(vmid), kind, r.name.clone().unwrap_or_else(|| vmid.to_string()), &c.source, now);
+            let mut it =
+                Item::new(c.guest_id(vmid), kind, r.name.clone().unwrap_or_else(|| vmid.to_string()), &c.source, now);
             it.vmid = Some(vmid);
             it.parent = r.node.as_deref().map(|n| c.node_id(n));
             let node_up = c.main.nodes.iter().any(|n| Some(n.name.as_str()) == r.node.as_deref() && n.online);
@@ -803,7 +891,8 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
                     if i.is_virtual() {
                         continue;
                     }
-                    let bucket = if i.mac.as_ref().is_some_and(|m| conf_macs.contains(m)) { &mut own } else { &mut other };
+                    let bucket =
+                        if i.mac.as_ref().is_some_and(|m| conf_macs.contains(m)) { &mut own } else { &mut other };
                     for ip in &i.ips {
                         bucket.push((ip.clone(), format!("guest {}", i.name)));
                     }
@@ -860,7 +949,9 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
         let source = source_of(&w);
         let (id, fallback) = match &w {
             Who::Local => ("host:local".to_string(), "this machine".to_string()),
-            Who::Host(t) | Who::Override { target: t, .. } | Who::Cached { target: t, .. } => (format!("host:{t}"), t.clone()),
+            Who::Host(t) | Who::Override { target: t, .. } | Who::Cached { target: t, .. } => {
+                (format!("host:{t}"), t.clone())
+            }
         };
         match r {
             Ok(rep) => {
@@ -890,10 +981,8 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
             }
             Err(e) => {
                 // Keep the name it had when it last answered.
-                let name = prev
-                    .and_then(|p| p.items.iter().find(|i| i.id == id))
-                    .map(|i| i.name.clone())
-                    .unwrap_or(fallback);
+                let name =
+                    prev.and_then(|p| p.items.iter().find(|i| i.id == id)).map(|i| i.name.clone()).unwrap_or(fallback);
                 let mut it = Item::new(&id, Kind::Host, name, &source, now);
                 it.state = State::Down;
                 it.status = e;
@@ -911,7 +1000,7 @@ pub fn collect(cfg: &Config, disc: &mut Discovery, prev: Option<&Snapshot>, redi
         for it in &prev.items {
             if failed.contains(&it.source)
                 && !present.contains(&it.id)
-                && it.parent.as_ref().map_or(true, |p| present.contains(p))
+                && it.parent.as_ref().is_none_or(|p| present.contains(p))
             {
                 present.insert(it.id.clone());
                 items.push(it.clone());
@@ -933,7 +1022,7 @@ fn target_desc(via: &Via) -> String {
 /// Try each address with each user until a machine answers whose MACs are
 /// this guest's. A machine that answers with other MACs is somebody else:
 /// its address is skipped, never believed.
-fn probe(cands: &[(String, String)], users: &[String], macs: &[String], timeout: Duration) -> Result<(Report, Via, String), String> {
+fn probe(cands: &[(String, String)], users: &[String], macs: &[String], timeout: Duration) -> Result<Entered, String> {
     let mut why = Vec::new();
     'addrs: for (ip, _) in cands.iter().take(3) {
         let mut refused = 0;
@@ -995,7 +1084,12 @@ fn describe_report(it: &mut Item, a: &Attached) {
         if let (Some(t), Some(av)) = (r.mem_total, r.mem_avail) {
             it.detail.push((
                 "inside".into(),
-                format!("{} used of {} ({} cores)", crate::fmt::bytes(t.saturating_sub(av)), crate::fmt::bytes(t), r.cores.unwrap_or(0)),
+                format!(
+                    "{} used of {} ({} cores)",
+                    crate::fmt::bytes(t.saturating_sub(av)),
+                    crate::fmt::bytes(t),
+                    r.cores.unwrap_or(0)
+                ),
             ));
         }
     }
@@ -1065,7 +1159,7 @@ fn containers(parent: &str, a: &Attached, now: i64) -> Vec<Item> {
             it
         })
         .collect();
-    v.sort_by(|x, y| x.name.to_lowercase().cmp(&y.name.to_lowercase()));
+    v.sort_by_key(|x| x.name.to_lowercase());
     v
 }
 

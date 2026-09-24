@@ -68,8 +68,15 @@ pub enum Via {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Access {
     /// A machine: shell and journal.
-    Machine { via: Via, verified: bool },
-    Container { via: Via, docker: String, container: String },
+    Machine {
+        via: Via,
+        verified: bool,
+    },
+    Container {
+        via: Via,
+        docker: String,
+        container: String,
+    },
     None,
 }
 
@@ -169,10 +176,7 @@ impl Snapshot {
 
 /// Names differ in case and punctuation between the places that report them.
 pub fn norm(name: &str) -> String {
-    name.chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
+    name.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect()
 }
 
 /// The host part of an ssh target: `root@10.0.0.5` → `10.0.0.5`.

@@ -212,10 +212,9 @@ mod tests {
 
     #[test]
     fn mixed_skip_list() {
-        let cfg: Config = toml::from_str(
-            "[discover]\nskip = [\"trap\", 200, \"301\"]\n[[proxmox]]\nnodes = [\"root@192.0.2.1\"]\n",
-        )
-        .unwrap();
+        let cfg: Config =
+            toml::from_str("[discover]\nskip = [\"trap\", 200, \"301\"]\n[[proxmox]]\nnodes = [\"root@192.0.2.1\"]\n")
+                .unwrap();
         let d = &cfg.discover;
         assert!(d.skips("Trap", 1));
         assert!(d.skips("x", 200));

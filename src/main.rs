@@ -417,7 +417,10 @@ fn run_interactive(terminal: &mut Term, action: &actions::Action, mouse: bool) -
     };
     if failed_fast {
         match &status {
-            Ok(s) => println!("\n{NAME}: exited with {} — press enter to go back", s.code().map_or("a signal".into(), |c| c.to_string())),
+            Ok(s) => println!(
+                "\n{NAME}: exited with {} — press enter to go back",
+                s.code().map_or("a signal".into(), |c| c.to_string())
+            ),
             Err(e) => println!("\n{NAME}: could not run {}: {e} — press enter to go back", action.argv[0]),
         }
         let mut line = String::new();

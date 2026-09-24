@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: format
+        run: cargo fmt --check
+      - name: clippy
+        run: cargo clippy --all-targets -- -D warnings
+      # Includes the end-to-end refresh against a fake ssh, which holds the
+      # promises that matter most: identity by MAC only, skipped guests never
+      # touched, failed reads shown as last seen.
+      - name: test
+        run: cargo test
+      - name: build release
+        run: cargo build --release
+      - name: installer builds from a clone
+        run: |
+          BINDIR="$RUNNER_TEMP/bin" ./install.sh --build
+          "$RUNNER_TEMP/bin/fleet" --version

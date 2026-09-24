@@ -115,7 +115,12 @@ pub fn parse_main(out: &str) -> Result<Main, String> {
                         "cluster" => m.cluster = e.name,
                         "node" => {
                             if let Some(name) = e.name {
-                                m.nodes.push(NodeInfo { name, ip: e.ip, online: e.online == Some(1), local: e.local == Some(1) });
+                                m.nodes.push(NodeInfo {
+                                    name,
+                                    ip: e.ip,
+                                    online: e.online == Some(1),
+                                    local: e.local == Some(1),
+                                });
                             }
                         }
                         _ => {}
@@ -266,8 +271,7 @@ pub fn parse_neigh(body: &str) -> Vec<Neigh> {
 
 pub fn parse_agent(body: &str) -> Result<Vec<(String, String)>, String> {
     let body = body.trim();
-    let ifaces: Vec<AgentIface> =
-        serde_json::from_str(body).map_err(|_| first_line(body).to_string())?;
+    let ifaces: Vec<AgentIface> = serde_json::from_str(body).map_err(|_| first_line(body).to_string())?;
     let mut v = Vec::new();
     for i in ifaces {
         let Some(mac) = i.mac.as_deref().and_then(norm_mac) else { continue };
@@ -329,7 +333,13 @@ net0: name=eth0,bridge=vmbr0,gw=192.0.2.1,hwaddr=BC:24:11:00:00:02,ip=192.0.2.53
 
     #[test]
     fn agent_values() {
-        for (v, want) in [("1", true), ("0", false), ("enabled=1,fstrim_cloned_disks=1", true), ("1,type=virtio", true), ("enabled=0", false)] {
+        for (v, want) in [
+            ("1", true),
+            ("0", false),
+            ("enabled=1,fstrim_cloned_disks=1", true),
+            ("1,type=virtio", true),
+            ("enabled=0", false),
+        ] {
             let (_, c) = parse_conf("/etc/pve/nodes/n/qemu-server/5.conf", &format!("agent: {v}\n")).unwrap();
             assert_eq!(c.agent, want, "{v}");
         }

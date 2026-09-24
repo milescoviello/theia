@@ -118,6 +118,13 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         return;
     }
     let body = Rect { x: 0, y: 2, width: area.width, height: area.height - 3 };
+    app.small = area.width < 110 && area.height < 30;
+    if app.small && app.zoom && app.selected().is_some() {
+        header(f, app, area);
+        preview_pane(f, app, Rect { x: 0, y: 1, width: area.width, height: area.height - 2 });
+        footer(f, app, area);
+        return;
+    }
     let (list, preview) = if !app.preview {
         (body, None)
     } else if area.width >= 110 {
@@ -160,13 +167,6 @@ fn header(f: &mut Frame, app: &App, area: Rect) {
     let (gu, gt) = count(&[Kind::Vm, Kind::Lxc]);
     let (cu, ct) = count(&[Kind::Container]);
     let mut x = put(buf, 1, 0, NAME, 20, st(THEME.accent).add_modifier(Modifier::BOLD)) + 3;
-    for (label, up, total) in [("machines", nu, nt), ("guests", gu, gt), ("containers", cu, ct)] {
-        if total == 0 {
-            continue;
-        }
-        let s = format!("{up}/{total} {label} up");
-        x += put(buf, x, 0, &s, area.width.saturating_sub(x), st(THEME.text)) + 3;
-    }
     let problems = items.iter().filter(|i| i.state.is_problem() && !app.snap.is_stale(i)).count();
     let stale = items.iter().filter(|i| app.snap.is_stale(i)).count();
     let age = fmt::age((unix_now() - app.snap.taken).max(0) as u64);
@@ -187,13 +187,29 @@ fn header(f: &mut Frame, app: &App, area: Rect) {
         right.push((format!("{stale} unconfirmed"), THEME.warn));
     }
     if !app.snap.notes.is_empty() {
-        right.push((format!("{} note{}", app.snap.notes.len(), if app.snap.notes.len() == 1 { "" } else { "s" }), THEME.warn));
+        right.push((
+            format!("{} note{}", app.snap.notes.len(), if app.snap.notes.len() == 1 { "" } else { "s" }),
+            THEME.warn,
+        ));
     }
     right.push((fresh, THEME.dim));
-    let total: u16 = right.iter().map(|(s, _)| s.width() as u16 + 3).sum();
-    let mut rx = area.width.saturating_sub(total).max(x);
+    // What is right of the name says how far to trust the rest, so it wins
+    // any fight for space; the counts give way first, whole ones at a time.
+    let total: u16 = right.iter().map(|(s, _)| s.width() as u16 + 2).sum();
+    let right_x = area.width.saturating_sub(total).max(x);
+    for (label, up, all) in [("machines", nu, nt), ("guests", gu, gt), ("containers", cu, ct)] {
+        if all == 0 {
+            continue;
+        }
+        let s = format!("{up}/{all} {label} up");
+        if x + s.width() as u16 + 2 > right_x {
+            break;
+        }
+        x += put(buf, x, 0, &s, right_x - x, st(THEME.text)) + 3;
+    }
+    let mut rx = right_x;
     for (s, c) in right {
-        rx += put(buf, rx, 0, &s, area.width.saturating_sub(rx), st(c)) + 3;
+        rx += put(buf, rx, 0, &s, area.width.saturating_sub(rx), st(c)) + 2;
     }
 }
 
@@ -255,6 +271,8 @@ fn rows(f: &mut Frame, app: &App, area: Rect) {
             "nothing yet: reading…"
         } else if !app.filter.is_empty() {
             "nothing matches"
+        } else if app.problems_only {
+            "no problems: nothing is down, degraded or unconfirmed"
         } else {
             "nothing to show"
         };
@@ -276,13 +294,23 @@ fn rows(f: &mut Frame, app: &App, area: Rect) {
         }
         let (g, gc) = glyph(it, stale);
         let quiet = stale || context || it.state == State::Stopped;
-        let text = if quiet { THEME.dim } else if selected { THEME.bright } else { THEME.text };
+        let text = if quiet {
+            THEME.dim
+        } else if selected {
+            THEME.bright
+        } else {
+            THEME.text
+        };
 
         put(buf, area.x, y, g, 1, base.fg(gc));
         let mut x = area.x + 2;
         let indent = (row.depth * 2) as u16;
         let fold = if row.has_children {
-            if app.collapsed.contains(&it.id) && !filtering { "▸ " } else { "▾ " }
+            if app.collapsed.contains(&it.id) && !filtering {
+                "▸ "
+            } else {
+                "▾ "
+            }
         } else {
             "  "
         };
@@ -332,7 +360,8 @@ fn preview_pane(f: &mut Frame, app: &App, area: Rect) {
         Span::styled(it.vmid.map(|v| format!(" {v}")).unwrap_or_default(), st(THEME.dim)),
     ]));
     let idx = app.rows[app.cursor].idx;
-    let path: Vec<String> = tree::path(snap, idx).iter().rev().skip(1).rev().map(|i| snap.items[*i].name.clone()).collect();
+    let path: Vec<String> =
+        tree::path(snap, idx).iter().rev().skip(1).rev().map(|i| snap.items[*i].name.clone()).collect();
     if !path.is_empty() {
         lines.push(Line::styled(format!("in {}", path.join(" › ")), st(THEME.dim)));
     }
@@ -393,7 +422,8 @@ fn preview_pane(f: &mut Frame, app: &App, area: Rect) {
         lines.push(kv(k, v.clone(), c));
     }
     lines.push(Line::default());
-    if let Some(a) = actions::shell(it) {
+    let runs = !(matches!(it.kind, Kind::Container | Kind::Vm | Kind::Lxc) && it.state == State::Stopped);
+    if let Some(a) = actions::shell(it).filter(|_| runs) {
         lines.push(kv("enter", a.shown, THEME.accent));
         if let Access::Machine { verified: false, .. } = it.access {
             lines.push(kv("", "(address not confirmed: nobody has logged in there yet)", THEME.warn));
@@ -454,7 +484,14 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
         let n = app.hits.len();
         let s = format!("/{}█", app.filter);
         let x = put(buf, 1, y, &s, w - 1, st(THEME.bright));
-        put(buf, 1 + x + 2, y, &format!("{n} match{}   enter keeps it · esc clears", if n == 1 { "" } else { "es" }), w.saturating_sub(x + 3), st(THEME.dim));
+        put(
+            buf,
+            1 + x + 2,
+            y,
+            &format!("{n} match{}   enter keeps it · esc clears", if n == 1 { "" } else { "es" }),
+            w.saturating_sub(x + 3),
+            st(THEME.dim),
+        );
         return;
     }
     if let Some((msg, at)) = &app.status {
@@ -502,9 +539,9 @@ const HELP: &[(&str, &str)] = &[
     ("/", "search names, addresses, images; esc clears"),
     ("!", "only what is down, degraded or unconfirmed"),
     (".", "hide stopped guests and containers"),
-    ("space  ← →", "fold and unfold; c folds every guest"),
+    ("space  ← →", "fold and unfold; c folds everything with containers"),
     ("s", "sort by name, cpu, memory"),
-    ("p", "preview pane on or off"),
+    ("p", "details pane on or off (full screen on a small terminal)"),
     ("r  R", "refresh now; R also retries guests discovery couldn't enter"),
     ("M", "mouse on or off"),
     ("q  esc", "quit"),
@@ -513,17 +550,22 @@ const HELP: &[(&str, &str)] = &[
     ("◐", "degraded: unhealthy, starting, paused"),
     ("○", "down: stopped answering, crash-looping, OOM-killed"),
     ("·", "stopped on purpose"),
-    ("?", "unconfirmed: not read this round, shown as last seen"),
+    ("?", "unconfirmed: not read this round, or its node is offline"),
 ];
 
 fn help(f: &mut Frame, area: Rect) {
-    let w = 64.min(area.width.saturating_sub(4));
+    let widest = HELP.iter().map(|(_, v)| v.width() + 14).max().unwrap_or(40) as u16 + 2;
+    let w = widest.min(area.width.saturating_sub(2));
     let h = (HELP.len() as u16 + 4).min(area.height.saturating_sub(2));
     let r = Rect { x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h };
     f.render_widget(Clear, r);
-    let mut lines = vec![Line::styled(format!(" {NAME}"), st(THEME.accent).add_modifier(Modifier::BOLD)), Line::default()];
+    let mut lines =
+        vec![Line::styled(format!(" {NAME}"), st(THEME.accent).add_modifier(Modifier::BOLD)), Line::default()];
     for (k, v) in HELP {
-        lines.push(Line::from(vec![Span::styled(format!(" {k:<12}"), st(THEME.bright)), Span::styled(*v, st(THEME.text))]));
+        lines.push(Line::from(vec![
+            Span::styled(format!(" {k:<12}"), st(THEME.bright)),
+            Span::styled(*v, st(THEME.text)),
+        ]));
     }
     f.render_widget(Paragraph::new(lines).style(Style::default().bg(THEME.panel)), r);
 }

@@ -97,7 +97,10 @@ fn temp_dir() -> PathBuf {
 }
 
 fn find<'a>(s: &'a Snapshot, id: &str) -> &'a Item {
-    s.items.iter().find(|i| i.id == id).unwrap_or_else(|| panic!("no item {id}; have {:?}", s.items.iter().map(|i| &i.id).collect::<Vec<_>>()))
+    s.items
+        .iter()
+        .find(|i| i.id == id)
+        .unwrap_or_else(|| panic!("no item {id}; have {:?}", s.items.iter().map(|i| &i.id).collect::<Vec<_>>()))
 }
 
 #[test]
@@ -138,7 +141,9 @@ fn pipeline() {
     assert_eq!(web.parent.as_deref(), Some("pve:lab:node:alpha"));
     assert_eq!(web.addrs[0].ip, "192.0.2.20");
     assert_eq!(web.addrs[0].via, "guest eth0");
-    assert!(matches!(&web.access, Access::Machine { via: Via::Ssh { target }, verified: true } if target == "me@192.0.2.20"));
+    assert!(
+        matches!(&web.access, Access::Machine { via: Via::Ssh { target }, verified: true } if target == "me@192.0.2.20")
+    );
     let app = find(&one, "pve:lab:101/app");
     assert_eq!(app.parent.as_deref(), Some("pve:lab:101"), "the container sits in the VM its host turned out to be");
     assert_eq!(app.uptime, Some(3600));
@@ -177,7 +182,11 @@ fn pipeline() {
     assert_eq!(app.seen, one.taken);
     let web = find(&two, "pve:lab:101");
     assert!(!two.is_stale(web), "the VM itself was read from Proxmox just now");
-    assert!(web.detail.iter().any(|(k, v)| k == "inside" && v.contains("could not read me@192.0.2.20")), "{:?}", web.detail);
+    assert!(
+        web.detail.iter().any(|(k, v)| k == "inside" && v.contains("could not read me@192.0.2.20")),
+        "{:?}",
+        web.detail
+    );
     assert!(!two.items.iter().any(|i| i.id == "host:me@192.0.2.20"), "a host known to be a guest fails as that guest");
 
     // ---- round three: Proxmox itself is gone --------------------------

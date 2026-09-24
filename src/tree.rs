@@ -74,14 +74,15 @@ pub fn rows(snap: &Snapshot, collapsed: &HashSet<String>, sort: Sort, keep: &dyn
         v.sort_by(|a, b| cmp(&snap.items[*a], &snap.items[*b], sort));
     }
     let mut out = Vec::new();
-    let mut stack: Vec<(usize, usize)> = kids.get(&None).map(|v| v.iter().rev().map(|i| (*i, 0)).collect()).unwrap_or_default();
+    let mut stack: Vec<(usize, usize)> =
+        kids.get(&None).map(|v| v.iter().rev().map(|i| (*i, 0)).collect()).unwrap_or_default();
     let mut visited = HashSet::new();
     while let Some((i, depth)) = stack.pop() {
         if !visited.insert(i) {
             continue;
         }
         let children: Vec<usize> = kids.get(&Some(i)).cloned().unwrap_or_default();
-        let shown: Vec<usize> = children.iter().copied().filter(|c| subtree_keeps(snap, &kids, *c, keep)).collect();
+        let shown: Vec<usize> = children.iter().copied().filter(|c| subtree_keeps(&kids, *c, keep)).collect();
         if !keep(i) && shown.is_empty() {
             continue;
         }
@@ -95,8 +96,8 @@ pub fn rows(snap: &Snapshot, collapsed: &HashSet<String>, sort: Sort, keep: &dyn
     out
 }
 
-fn subtree_keeps(snap: &Snapshot, kids: &HashMap<Option<usize>, Vec<usize>>, i: usize, keep: &dyn Fn(usize) -> bool) -> bool {
-    keep(i) || kids.get(&Some(i)).is_some_and(|v| v.iter().any(|c| subtree_keeps(snap, kids, *c, keep)))
+fn subtree_keeps(kids: &HashMap<Option<usize>, Vec<usize>>, i: usize, keep: &dyn Fn(usize) -> bool) -> bool {
+    keep(i) || kids.get(&Some(i)).is_some_and(|v| v.iter().any(|c| subtree_keeps(kids, *c, keep)))
 }
 
 /// `node › vm › container`, for showing where a search hit lives.
