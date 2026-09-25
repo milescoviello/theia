@@ -1,4 +1,8 @@
-# fleet
+<p align="center">
+  <img src="docs/logo/eye.svg" width="180" alt="theia: an eye made of a sunrise and its reflection">
+</p>
+
+# theia
 
 A terminal browser for a homelab. Every Proxmox node, VM and container,
 every Docker container inside them, and any other machine you can ssh into,
@@ -6,7 +10,7 @@ in one live list: each thing nested under the thing it runs on, with a
 shell, its logs or its web UI one key away.
 
 ```
- fleet  6/6 machines up   17/32 guests up   53/75 containers up         read 4s ago
+ ◓ theia  6/6 machines up   17/32 guests up   53/75 containers up       read 4s ago
   NAME                          KIND   CPU      MEMORY    UP  ADDRESS
 ● ▾ pve1                        node    3%    44G/62G    34d  192.0.2.10
 ●   ▾ 109 docker-host           vm      1%   5.7G/8.0G   18d  192.0.2.195
@@ -23,23 +27,24 @@ commands (listed [below](#what-runs-on-your-machines)).
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/milescoviello/fleet/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/milescoviello/theia/main/install.sh | bash
 ```
 
 That fetches a prebuilt static binary for Linux (x86_64, aarch64) or macOS,
-checks its checksum, and installs it to `~/.local/bin`. From a clone,
+checks its checksum, and installs it to `~/.local/bin`, along with `th` as
+a short name for it (unless you already have a `th`). From a clone,
 `./install.sh --build` builds it with cargo instead.
 
 ## Getting started
 
 ```sh
-fleet --write-config        # a commented config, at ~/.config/fleet/config.toml
-$EDITOR ~/.config/fleet/config.toml
-fleet --check               # read everything once and say what worked
-fleet                       # the browser
+theia --write-config        # a commented config, at ~/.config/theia/config.toml
+$EDITOR ~/.config/theia/config.toml
+theia --check               # read everything once and say what worked
+theia                       # the browser
 ```
 
-With no config at all, fleet shows the machine it runs on and its Docker
+With no config at all, theia shows the machine it runs on and its Docker
 containers. For a Proxmox cluster, **one node is enough**:
 
 ```toml
@@ -47,7 +52,7 @@ containers. For a Proxmox cluster, **one node is enough**:
 nodes = ["root@pve1.lan"]
 ```
 
-From that one node fleet finds every other node, every VM and LXC, and
+From that one node theia finds every other node, every VM and LXC, and
 then looks inside the running guests for Docker. Machines outside Proxmox
 go in `hosts`:
 
@@ -55,7 +60,7 @@ go in `hosts`:
 hosts = ["me@nas.lan", "me@192.0.2.20"]
 ```
 
-`fleet --check` is the setup tool. It reads everything once and prints one
+`theia --check` is the setup tool. It reads everything once and prints one
 line per machine: what answered, how long it took, and for every running
 guest it could not look inside, exactly why (no address known, which users
 were refused, which address turned out to be a different machine).
@@ -65,15 +70,15 @@ were refused, which address turned out to be a different machine).
 The part that has to be right is **which machine is which**. A container
 is only useful in the list if it sits under the VM it really runs in.
 
-fleet settles identity by **MAC address and nothing weaker**. Proxmox
-writes the MAC of every guest's network card into its config. When fleet
+theia settles identity by **MAC address and nothing weaker**. Proxmox
+writes the MAC of every guest's network card into its config. When theia
 logs into a machine, the machine lists the MACs it actually has. Only when
 the two overlap is that machine taken to be that guest.
 
 A matching hostname is never enough, and neither is an address. Addresses
 move: the DHCP lease a guest had yesterday may belong to something else
 today, and a node's ARP table can remember an address long after it
-changed hands. If fleet logs in at an address and finds a machine with
+changed hands. If theia logs in at an address and finds a machine with
 other MACs, it says so ("192.0.2.44 is a different machine") and does not
 use it.
 
@@ -95,17 +100,17 @@ deleted) or keeping its old state (which would look current).
 
 ## Discovery
 
-For each running guest, fleet needs a way in:
+For each running guest, theia needs a way in:
 
 - **LXC containers** are read from their node with `pct exec`. Nothing
   inside the container is needed, not even ssh.
-- **VMs** are entered over ssh. fleet takes the addresses Proxmox knows for
+- **VMs** are entered over ssh. theia takes the addresses Proxmox knows for
   the VM's MAC (guest agent first, then ARP), and tries each user in
   `discover.users` once (by default your login name, then `root`). The one
   that works is remembered, so after the first run each guest costs one
   ssh round trip per refresh. A guest nobody could enter is left alone for
   `retry_hours` (6 by default), or until you press `R`.
-- **Docker** is found inside whatever fleet can enter. If your user can't
+- **Docker** is found inside whatever theia can enter. If your user can't
   reach the Docker socket but has passwordless sudo, `sudo -n docker` is
   used. Otherwise the guest says Docker is installed but not readable.
 
@@ -169,7 +174,7 @@ On a **Proxmox node**: `pvesh get /cluster/resources` and
 `qm agent <vmid> network-get-interfaces` for running VMs with the agent
 enabled (capped at 3 seconds each).
 
-On a **machine** fleet enters: `hostname`, `/etc/os-release`,
+On a **machine** theia enters: `hostname`, `/etc/os-release`,
 `/proc/uptime`, `/proc/meminfo`, `/proc/stat` (twice, to measure CPU),
 `nproc`, the interfaces under `/sys/class/net` and their addresses. If
 Docker is there: `docker ps -a`, `docker stats --no-stream`, and `docker
@@ -188,20 +193,21 @@ The preview pane additionally runs `docker logs --tail 40` or
 
 | | |
 |---|---|
-| `~/.config/fleet/config.toml` | the config (`--write-config` makes one) |
-| `~/.cache/fleet/snapshot.json` | the last snapshot, so the browser opens instantly |
-| `~/.cache/fleet/discovery.json` | the way into each guest, and why not, where nothing worked |
-| `~/.cache/fleet/state.json` | which branches you folded |
-| `~/.cache/fleet/ctl/` | ssh connection sockets (`ControlMaster`), kept 5 minutes |
+| `~/.config/theia/config.toml` | the config (`--write-config` makes one) |
+| `~/.cache/theia/snapshot.json` | the last snapshot, so the browser opens instantly |
+| `~/.cache/theia/discovery.json` | the way into each guest, and why not, where nothing worked |
+| `~/.cache/theia/state.json` | which branches you folded |
+| `~/.cache/theia/ctl/` | ssh connection sockets (`ControlMaster`), kept 5 minutes |
 
 ## Other ways to run it
 
 ```
-fleet --check         read everything once, one line per machine, and why
-fleet --list          read everything, print it as a tree of TSV lines
-fleet --json          read everything, print the snapshot as JSON
-fleet --cached        with --list/--json: the last snapshot, without reading
-fleet --rediscover    retry guests discovery couldn't enter
+theia --check         read everything once, one line per machine, and why
+theia --list          read everything, print it as a tree of TSV lines
+theia --json          read everything, print the snapshot as JSON
+theia --cached        with --list/--json: the last snapshot, without reading
+theia --rediscover    retry guests discovery couldn't enter
+theia --no-splash     open the browser without the sunrise
 ```
 
 ## Limits
@@ -211,6 +217,21 @@ fleet --rediscover    retry guests discovery couldn't enter
 - Docker only; Podman and Kubernetes are not read yet.
 - Proxmox is the only hypervisor it understands. Anything else can still
   be listed in `hosts`.
+
+## The mark
+
+Theia was the Titaness of sight, and of the shining light that lets eyes
+see; she is Mnemosyne's sister. The mark is an eye made of a sunrise and
+its reflection. Above the horizon is lit and seen directly. Below it is
+only a reflection, known secondhand, so it is broken, which is the same
+line the browser draws between what it read just now and what it last
+saw. The iris is a ring around a core: a thing running inside a thing.
+
+The browser opens with the eye rising, drawn from the same geometry as
+[`docs/logo/eye.svg`](docs/logo/eye.svg) onto half-block cells. Any key
+skips it; `--no-splash` or `THEIA_NO_SPLASH=1` turns it off. The colours
+carry the same meaning throughout: gold is lit (up), rose is the horizon
+(down), and teal is the reflection (`◌`, not confirmed on this read).
 
 ## License
 

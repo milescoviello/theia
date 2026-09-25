@@ -1,4 +1,4 @@
-//! fleet — a terminal browser for a homelab: every node, VM, container and
+//! theia — a terminal browser for a homelab: every node, VM, container and
 //! host in one live list, with a shell in any of them one key away.
 //!
 //! Nothing is installed on the machines it reads. It uses the system `ssh`
@@ -12,6 +12,7 @@ mod collect;
 mod config;
 mod fmt;
 mod model;
+mod splash;
 mod ssh;
 mod tree;
 mod ui;
@@ -32,13 +33,13 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-pub const NAME: &str = "fleet";
+pub const NAME: &str = "theia";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const HELP: &str = "\
-fleet — every node, VM, container and host in your homelab, in one live list
+theia — every node, VM, container and host in your homelab, in one live list
 
-usage: fleet [options]
+usage: theia [options]      (th is the short name, as mn is for mnemosyne)
 
   (no options)     open the browser
   --check          read everything once and say what worked, machine by
@@ -52,16 +53,17 @@ usage: fleet [options]
   --write-config   write a commented config file, if there isn't one
   --config PATH    use this config file
   --no-mouse       start with mouse reporting off (toggle with M)
+  --no-splash      skip the sunrise at start (or set THEIA_NO_SPLASH=1)
   -h, --help       this text
   -V, --version    version
 
 Machines are read with your own ssh, so your keys, agent and ~/.ssh/config
-apply. Only read-only commands are run. With no config file, fleet reads
+apply. Only read-only commands are run. With no config file, theia reads
 the machine it runs on; one Proxmox node in the config is enough for it to
 find the whole cluster.
 
-config:  ~/.config/fleet/config.toml   (fleet --write-config)
-cache:   ~/.cache/fleet/
+config:  ~/.config/theia/config.toml   (theia --write-config)
+cache:   ~/.cache/theia/
 ";
 
 struct Args {
@@ -70,6 +72,7 @@ struct Args {
     rediscover: bool,
     config: Option<PathBuf>,
     mouse: bool,
+    splash: bool,
 }
 
 #[derive(PartialEq)]
@@ -82,7 +85,14 @@ enum Mode {
 }
 
 fn parse_args() -> Result<Option<Args>> {
-    let mut a = Args { mode: Mode::Browse, cached: false, rediscover: false, config: None, mouse: true };
+    let mut a = Args {
+        mode: Mode::Browse,
+        cached: false,
+        rediscover: false,
+        config: None,
+        mouse: true,
+        splash: std::env::var_os("THEIA_NO_SPLASH").is_none_or(|v| v.is_empty() || v == "0"),
+    };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -101,6 +111,7 @@ fn parse_args() -> Result<Option<Args>> {
             "--cached" => a.cached = true,
             "--rediscover" => a.rediscover = true,
             "--no-mouse" => a.mouse = false,
+            "--no-splash" => a.splash = false,
             "--config" => a.config = Some(it.next().context("--config needs a path")?.into()),
             other => bail!("unknown option {other} (try --help)"),
         }
@@ -182,7 +193,7 @@ fn run() -> Result<()> {
             }
             Ok(())
         }
-        Mode::Browse => browse(cfg, args.mouse),
+        Mode::Browse => browse(cfg, args.mouse, args.splash),
         Mode::WriteConfig => unreachable!(),
     }
 }
@@ -190,7 +201,7 @@ fn run() -> Result<()> {
 fn check(cfg: &Config, rediscover: bool) -> Result<()> {
     if cfg.proxmox.is_empty() && cfg.hosts.is_empty() {
         println!("no Proxmox nodes or hosts configured; reading only this machine");
-        println!("(fleet --write-config writes a commented config to start from)\n");
+        println!("(theia --write-config writes a commented config to start from)\n");
     }
     let t = Instant::now();
     let out = read_all(cfg, rediscover);
@@ -217,7 +228,7 @@ fn check(cfg: &Config, rediscover: bool) -> Result<()> {
         .filter(|i| i.detail.iter().any(|(k, v)| k == "inside" && (v.starts_with("not") || v.starts_with("could"))))
         .collect();
     if !unentered.is_empty() {
-        println!("\nrunning guests fleet could not look inside:");
+        println!("\nrunning guests theia could not look inside:");
         for i in unentered {
             let why = i.detail.iter().find(|(k, _)| k == "inside").map(|(_, v)| v.as_str()).unwrap_or("");
             println!("  {:<24} {why}", i.name);
@@ -265,7 +276,7 @@ struct UiState {
     collapsed: HashSet<String>,
 }
 
-fn browse(cfg: Config, mouse: bool) -> Result<()> {
+fn browse(cfg: Config, mouse: bool, splash: bool) -> Result<()> {
     let ui_state: UiState =
         std::fs::read_to_string(state_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     let cached = load_snapshot();
@@ -313,6 +324,9 @@ fn browse(cfg: Config, mouse: bool) -> Result<()> {
         hook(info);
     }));
     let mut mouse_on = app.mouse;
+    if splash {
+        sunrise(&mut terminal)?;
+    }
 
     let result = (|| -> Result<()> {
         loop {
@@ -377,6 +391,38 @@ fn browse(cfg: Config, mouse: bool) -> Result<()> {
 }
 
 type Term = Terminal<CrosstermBackend<Stdout>>;
+
+/// The mark rising, once, while the first read runs behind it. Any key
+/// skips it; a terminal too small to draw it in never shows it.
+fn sunrise(terminal: &mut Term) -> Result<()> {
+    let size = terminal.size()?;
+    if size.width < 40 || size.height < 16 {
+        return Ok(());
+    }
+    let eye = splash::Eye::default();
+    let start = Instant::now();
+    let rise = Duration::from_millis(1300);
+    let hold = Duration::from_millis(450);
+    loop {
+        let t = (start.elapsed().as_secs_f32() / rise.as_secs_f32()).min(1.0);
+        terminal.draw(|f| {
+            let area = f.area();
+            splash::frame(f.buffer_mut(), area, &eye, t);
+        })?;
+        if start.elapsed() >= rise + hold {
+            break;
+        }
+        if event::poll(Duration::from_millis(33))? {
+            if let Event::Key(k) = event::read()? {
+                if k.kind == KeyEventKind::Press {
+                    break;
+                }
+            }
+        }
+    }
+    terminal.clear()?;
+    Ok(())
+}
 
 fn enter(mouse: bool) -> Result<Term> {
     enable_raw_mode()?;

@@ -27,19 +27,24 @@ pub struct Theme {
     pub bad: Color,
     pub sel: Color,
     pub panel: Color,
+    pub reflection: Color,
 }
 
+/// Dawn, from the mark: gold is lit (seen directly, up), rose is the
+/// horizon (down), and teal is the reflection: anything known only
+/// secondhand, which here means not confirmed on this read.
 pub const THEME: Theme = Theme {
-    accent: Color::Rgb(125, 190, 225),
-    text: Color::Rgb(200, 202, 206),
-    bright: Color::Rgb(240, 242, 245),
-    dim: Color::Rgb(120, 124, 132),
-    faint: Color::Rgb(72, 76, 84),
-    up: Color::Rgb(110, 200, 130),
-    warn: Color::Rgb(232, 190, 90),
-    bad: Color::Rgb(235, 100, 90),
-    sel: Color::Rgb(38, 46, 58),
-    panel: Color::Rgb(18, 22, 28),
+    accent: Color::Rgb(255, 214, 110),
+    text: Color::Rgb(216, 212, 204),
+    bright: Color::Rgb(255, 246, 230),
+    dim: Color::Rgb(138, 132, 121),
+    faint: Color::Rgb(84, 80, 74),
+    up: Color::Rgb(255, 204, 102),
+    warn: Color::Rgb(255, 159, 90),
+    bad: Color::Rgb(240, 96, 122),
+    sel: Color::Rgb(33, 29, 52),
+    panel: Color::Rgb(20, 18, 31),
+    reflection: Color::Rgb(79, 179, 166),
 };
 
 fn st(c: Color) -> Style {
@@ -83,7 +88,7 @@ pub fn fit(s: &str, w: usize) -> String {
 
 pub fn glyph(it: &Item, stale: bool) -> (&'static str, Color) {
     if stale {
-        return ("?", THEME.dim);
+        return ("◌", THEME.reflection);
     }
     match it.state {
         State::Up => ("●", THEME.up),
@@ -166,7 +171,8 @@ fn header(f: &mut Frame, app: &App, area: Rect) {
     let (nu, nt) = count(&[Kind::Node, Kind::Host]);
     let (gu, gt) = count(&[Kind::Vm, Kind::Lxc]);
     let (cu, ct) = count(&[Kind::Container]);
-    let mut x = put(buf, 1, 0, NAME, 20, st(THEME.accent).add_modifier(Modifier::BOLD)) + 3;
+    let mut x = 1 + put(buf, 1, 0, "◓", 1, st(THEME.accent)) + 1;
+    x += wordmark(buf, x, 0) + 3;
     let problems = items.iter().filter(|i| i.state.is_problem() && !app.snap.is_stale(i)).count();
     let stale = items.iter().filter(|i| app.snap.is_stale(i)).count();
     let age = fmt::age((unix_now() - app.snap.taken).max(0) as u64);
@@ -211,6 +217,18 @@ fn header(f: &mut Frame, app: &App, area: Rect) {
     for (s, c) in right {
         rx += put(buf, rx, 0, &s, area.width.saturating_sub(rx), st(c)) + 2;
     }
+}
+
+/// The name, lit letter by letter from gold down to rose, like the mark.
+pub fn wordmark(buf: &mut Buffer, x: u16, y: u16) -> u16 {
+    let n = NAME.chars().count().max(2) - 1;
+    for (i, c) in NAME.chars().enumerate() {
+        let t = i as f32 / n as f32;
+        let mixc = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
+        let col = Color::Rgb(mixc(255, 240), mixc(214, 112), mixc(110, 126));
+        buf[(x + i as u16, y)].set_char(c).set_style(Style::default().fg(col).add_modifier(Modifier::BOLD));
+    }
+    NAME.chars().count() as u16
 }
 
 struct Cols {
@@ -294,7 +312,9 @@ fn rows(f: &mut Frame, app: &App, area: Rect) {
         }
         let (g, gc) = glyph(it, stale);
         let quiet = stale || context || it.state == State::Stopped;
-        let text = if quiet {
+        let text = if stale {
+            THEME.reflection
+        } else if quiet {
             THEME.dim
         } else if selected {
             THEME.bright
@@ -550,17 +570,22 @@ const HELP: &[(&str, &str)] = &[
     ("◐", "degraded: unhealthy, starting, paused"),
     ("○", "down: stopped answering, crash-looping, OOM-killed"),
     ("·", "stopped on purpose"),
-    ("?", "unconfirmed: not read this round, or its node is offline"),
+    ("◌", "unconfirmed: not read this round, shown as last seen"),
+    ("?", "unknown: its node is offline"),
 ];
 
 fn help(f: &mut Frame, area: Rect) {
     let widest = HELP.iter().map(|(_, v)| v.width() + 14).max().unwrap_or(40) as u16 + 2;
     let w = widest.min(area.width.saturating_sub(2));
-    let h = (HELP.len() as u16 + 4).min(area.height.saturating_sub(2));
+    // The mark heads the help when it fits; the keys always do.
+    let mark_w = 22u16;
+    let mark_h = crate::splash::height_for(mark_w);
+    let with_mark = area.height >= HELP.len() as u16 + 6 + mark_h;
+    let top = if with_mark { mark_h + 2 } else { 2 };
+    let h = (HELP.len() as u16 + top + 2).min(area.height.saturating_sub(2));
     let r = Rect { x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h };
     f.render_widget(Clear, r);
-    let mut lines =
-        vec![Line::styled(format!(" {NAME}"), st(THEME.accent).add_modifier(Modifier::BOLD)), Line::default()];
+    let mut lines: Vec<Line> = (0..top).map(|_| Line::default()).collect();
     for (k, v) in HELP {
         lines.push(Line::from(vec![
             Span::styled(format!(" {k:<12}"), st(THEME.bright)),
@@ -568,4 +593,12 @@ fn help(f: &mut Frame, area: Rect) {
         ]));
     }
     f.render_widget(Paragraph::new(lines).style(Style::default().bg(THEME.panel)), r);
+    let buf = f.buffer_mut();
+    if with_mark {
+        let panel = (20.0, 18.0, 31.0);
+        let mark = Rect { x: r.x + (w - mark_w) / 2, y: r.y + 1, width: mark_w, height: mark_h };
+        crate::splash::Eye::default().draw(buf, mark, 1.0, panel);
+    } else {
+        wordmark(buf, r.x + 1, r.y);
+    }
 }

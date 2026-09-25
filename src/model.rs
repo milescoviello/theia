@@ -49,7 +49,7 @@ impl State {
     }
 }
 
-/// Where a command runs. Everything fleet reads, and every shell it opens,
+/// Where a command runs. Everything theia reads, and every shell it opens,
 /// goes through one of these.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "via", rename_all = "lowercase")]
@@ -119,7 +119,7 @@ pub struct Item {
     /// Anything else worth a line in the preview, in display order.
     pub detail: Vec<(String, String)>,
     pub access: Access,
-    /// Listed under `discover.skip`: fleet runs nothing there, not even when
+    /// Listed under `discover.skip`: theia runs nothing there, not even when
     /// asked to from the browser.
     #[serde(default)]
     pub skipped: bool,

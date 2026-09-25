@@ -1,6 +1,6 @@
 /target
 **/*.rs.bk
 *.tmp
-# never commit anything captured from a real fleet: snapshots name your hosts
+# never commit anything captured from a real lab: snapshots name your hosts
 snapshot.json
 state.json

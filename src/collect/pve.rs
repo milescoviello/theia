@@ -11,12 +11,12 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 pub const MAIN_SCRIPT: &str = r#"
-if ! command -v pvesh >/dev/null 2>&1; then echo '@@fleet:not-proxmox'; exit 0; fi
-echo '@@fleet:resources'; pvesh get /cluster/resources --output-format json; echo
-echo '@@fleet:status'; pvesh get /cluster/status --output-format json; echo
+if ! command -v pvesh >/dev/null 2>&1; then echo '@@theia:not-proxmox'; exit 0; fi
+echo '@@theia:resources'; pvesh get /cluster/resources --output-format json; echo
+echo '@@theia:status'; pvesh get /cluster/status --output-format json; echo
 for f in /etc/pve/nodes/*/qemu-server/*.conf /etc/pve/nodes/*/lxc/*.conf; do
   [ -f "$f" ] || continue
-  echo "@@fleet:conf $f"
+  echo "@@theia:conf $f"
   sed -n -e '/^\[/q' -e '/^\(net[0-9]*\|agent\|hostname\):/p' "$f"
 done
 "#;
@@ -26,11 +26,11 @@ done
 /// but not running inside it makes `qm agent` wait a long time.
 pub fn node_script(agent_vmids: &[u32]) -> String {
     let mut s = String::from(
-        "echo '@@fleet:neigh'; ip -j neigh 2>/dev/null || ip neigh\n\
+        "echo '@@theia:neigh'; ip -j neigh 2>/dev/null || ip neigh\n\
          if command -v timeout >/dev/null 2>&1; then T='timeout 3'; else T=; fi\n",
     );
     for id in agent_vmids {
-        s.push_str(&format!("echo '@@fleet:agent {id}'; $T qm agent {id} network-get-interfaces 2>&1 || echo 'no answer from the guest agent'; echo\n"));
+        s.push_str(&format!("echo '@@theia:agent {id}'; $T qm agent {id} network-get-interfaces 2>&1 || echo 'no answer from the guest agent'; echo\n"));
     }
     s
 }
@@ -288,17 +288,17 @@ pub fn parse_agent(body: &str) -> Result<Vec<(String, String)>, String> {
 mod tests {
     use super::*;
 
-    const MAIN: &str = r#"@@fleet:resources
+    const MAIN: &str = r#"@@theia:resources
 [{"id":"node/alpha","type":"node","node":"alpha","status":"online","cpu":0.25,"maxcpu":8,"mem":4000000000,"maxmem":16000000000,"uptime":86400},
  {"id":"qemu/101","type":"qemu","node":"alpha","name":"web","status":"running","vmid":101,"cpu":0.5,"maxcpu":2,"mem":1073741824,"maxmem":2147483648,"uptime":3600,"template":0,"tags":"prod;web"},
  {"id":"lxc/102","type":"lxc","node":"alpha","name":"dns","status":"stopped","vmid":102,"cpu":0,"maxcpu":1,"mem":0,"maxmem":536870912,"uptime":0},
  {"id":"storage/alpha/local","type":"storage","node":"alpha","status":"available"}]
-@@fleet:status
+@@theia:status
 [{"type":"cluster","name":"lab","nodes":2,"quorate":1},{"type":"node","name":"alpha","ip":"192.0.2.10","online":1,"local":1},{"type":"node","name":"beta","ip":"192.0.2.11","online":0}]
-@@fleet:conf /etc/pve/nodes/alpha/qemu-server/101.conf
+@@theia:conf /etc/pve/nodes/alpha/qemu-server/101.conf
 agent: enabled=1,fstrim_cloned_disks=1
 net0: virtio=BC:24:11:00:00:01,bridge=vmbr0,firewall=1
-@@fleet:conf /etc/pve/nodes/alpha/lxc/102.conf
+@@theia:conf /etc/pve/nodes/alpha/lxc/102.conf
 hostname: dns
 net0: name=eth0,bridge=vmbr0,gw=192.0.2.1,hwaddr=BC:24:11:00:00:02,ip=192.0.2.53/24,type=veth
 "#;
@@ -327,7 +327,7 @@ net0: name=eth0,bridge=vmbr0,gw=192.0.2.1,hwaddr=BC:24:11:00:00:02,ip=192.0.2.53
 
     #[test]
     fn not_proxmox() {
-        assert!(parse_main("@@fleet:not-proxmox\n").is_err());
+        assert!(parse_main("@@theia:not-proxmox\n").is_err());
         assert!(parse_main("").is_err());
     }
 
@@ -365,7 +365,7 @@ net0: name=eth0,bridge=vmbr0,gw=192.0.2.1,hwaddr=BC:24:11:00:00:02,ip=192.0.2.53
                      {"name":"ens18","hardware-address":"bc:24:11:00:00:01","ip-addresses":[{"ip-address":"192.0.2.20","ip-address-type":"ipv4","prefix":24},{"ip-address":"fe80::1","ip-address-type":"ipv6","prefix":64}]}]"#;
         assert_eq!(parse_agent(ok).unwrap(), vec![("bc:24:11:00:00:01".into(), "192.0.2.20".into())]);
         assert_eq!(parse_agent("No QEMU guest agent configured\n").unwrap_err(), "No QEMU guest agent configured");
-        let x = parse_node("@@fleet:neigh\n[]\n@@fleet:agent 101\nQEMU guest agent is not running\n");
+        let x = parse_node("@@theia:neigh\n[]\n@@theia:agent 101\nQEMU guest agent is not running\n");
         assert!(x.agent[&101].is_err());
     }
 }

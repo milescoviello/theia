@@ -1,4 +1,4 @@
-//! The config file. Every field is optional: with no file at all fleet
+//! The config file. Every field is optional: with no file at all theia
 //! still reads Docker on the machine it runs on, and a single Proxmox node
 //! is enough for it to find the rest of a cluster by itself.
 
@@ -146,11 +146,11 @@ pub fn load(path: &std::path::Path) -> Result<Option<Config>> {
     }
 }
 
-pub const TEMPLATE: &str = r#"# fleet config. Every setting is optional.
+pub const TEMPLATE: &str = r#"# theia config. Every setting is optional.
 #
-# fleet reads machines with your own `ssh`, so your keys, agent and
+# theia reads machines with your own `ssh`, so your keys, agent and
 # ~/.ssh/config all apply: anything you can ssh into without a password
-# prompt, fleet can read. It only ever runs read-only commands.
+# prompt, theia can read. It only ever runs read-only commands.
 
 # Seconds between background refreshes. 0 refreshes only when you press r.
 refresh = 30
@@ -187,7 +187,7 @@ enabled = true
 # would object to a login attempt, such as a honeypot.
 # skip = ["honeypot", 200]
 
-# Also read the machine fleet runs on.
+# Also read the machine theia runs on.
 local = true
 
 retry_hours = 6

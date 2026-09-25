@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Install fleet.
+# Install theia.
 #
 # Downloads a prebuilt binary when there is one for this machine, and
-# builds from source otherwise. Either way `fleet` ends up on your PATH.
+# builds from source otherwise. Either way `theia` ends up on your PATH.
 #
 #   ./install.sh                 # prebuilt if possible, else build
 #   ./install.sh --build         # always build from source
 #   BINDIR=~/bin ./install.sh    # somewhere else
 set -euo pipefail
 
-REPO="milescoviello/fleet"
+REPO="milescoviello/theia"
 bindir="${BINDIR:-$HOME/.local/bin}"
 here="$(cd "$(dirname "$0")" && pwd)"
 force_build=0
@@ -32,7 +32,7 @@ asset_for_platform() {
         aarch64 | arm64) arch=aarch64 ;;
         *) return 1 ;;
     esac
-    printf 'fleet-%s-%s.tar.gz' "$arch" "$os"
+    printf 'theia-%s-%s.tar.gz' "$arch" "$os"
 }
 
 # coreutils calls it sha256sum; macOS calls it shasum.
@@ -62,7 +62,7 @@ fetch_prebuilt() {
     fi
     tar -C "$tmp" -xzf "$tmp/f.tar.gz" || return 1
     mkdir -p "$bindir"
-    install -m755 "$tmp/fleet" "$bindir/fleet"
+    install -m755 "$tmp/theia" "$bindir/theia"
 }
 
 build_from_source() {
@@ -72,19 +72,30 @@ build_from_source() {
         exit 1
     }
     [ -f "$here/Cargo.toml" ] || {
-        say "building needs a clone: git clone https://github.com/$REPO && cd fleet && ./install.sh --build"
+        say "building needs a clone: git clone https://github.com/$REPO && cd theia && ./install.sh --build"
         exit 1
     }
     say "building…"
     cargo build --release --manifest-path "$here/Cargo.toml"
     mkdir -p "$bindir"
-    install -m755 "$here/target/release/fleet" "$bindir/fleet"
+    install -m755 "$here/target/release/theia" "$bindir/theia"
 }
 
 if [ "$force_build" = 1 ] || ! fetch_prebuilt; then
     build_from_source
 fi
-say "installed $bindir/fleet"
+say "installed $bindir/theia"
+
+# `th` is the short name, as `mn` is for mnemosyne. Only claimed if free:
+# never replace someone's existing `th`.
+if [ -L "$bindir/th" ] && [ "$(readlink "$bindir/th")" = "theia" ]; then
+    :
+elif [ -e "$bindir/th" ] || have th; then
+    say "not adding th: you already have one ($(command -v th || echo "$bindir/th"))"
+else
+    ln -s theia "$bindir/th"
+    say "installed $bindir/th -> theia"
+fi
 
 case ":$PATH:" in
     *":$bindir:"*) ;;
@@ -99,11 +110,11 @@ case ":$PATH:" in
 esac
 
 say ""
-if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/fleet/config.toml" ]; then
-    say "done. run: fleet"
+if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/theia/config.toml" ]; then
+    say "done. run: theia"
 else
     say "done. to start:"
-    say "    fleet --write-config     # then add a Proxmox node or some hosts"
-    say "    fleet --check            # see what it can reach, and why not"
-    say "    fleet"
+    say "    theia --write-config     # then add a Proxmox node or some hosts"
+    say "    theia --check            # see what it can reach, and why not"
+    say "    theia"
 fi

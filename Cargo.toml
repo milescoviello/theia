@@ -1,5 +1,5 @@
 [package]
-name = "fleet"
+name = "theia"
 version = "0.1.0"
 edition = "2021"
 description = "A terminal browser for your whole homelab: every node, VM, container and pod in one live list"

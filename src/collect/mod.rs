@@ -32,11 +32,11 @@ pub struct Section {
     pub body: String,
 }
 
-/// Scripts mark their output with `@@fleet:<name> [arg]` lines.
+/// Scripts mark their output with `@@theia:<name> [arg]` lines.
 pub fn sections(out: &str) -> Vec<Section> {
     let mut v: Vec<Section> = Vec::new();
     for line in out.split_inclusive('\n') {
-        if let Some(h) = line.strip_prefix("@@fleet:") {
+        if let Some(h) = line.strip_prefix("@@theia:") {
             let h = h.trim_end();
             let (name, arg) = h.split_once(' ').unwrap_or((h, ""));
             v.push(Section { name: name.to_string(), arg: arg.trim().to_string(), body: String::new() });
@@ -1177,7 +1177,7 @@ mod tests {
 
     #[test]
     fn section_split() {
-        let s = sections("junk\n@@fleet:a\n1\n2\n@@fleet:b x y\n3\n");
+        let s = sections("junk\n@@theia:a\n1\n2\n@@theia:b x y\n3\n");
         assert_eq!(s.len(), 2);
         assert_eq!((s[0].name.as_str(), s[0].arg.as_str(), s[0].body.as_str()), ("a", "", "1\n2\n"));
         assert_eq!((s[1].name.as_str(), s[1].arg.as_str(), s[1].body.as_str()), ("b", "x y", "3\n"));

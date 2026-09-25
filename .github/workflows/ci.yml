@@ -35,4 +35,4 @@ jobs:
       - name: installer builds from a clone
         run: |
           BINDIR="$RUNNER_TEMP/bin" ./install.sh --build
-          "$RUNNER_TEMP/bin/fleet" --version
+          "$RUNNER_TEMP/bin/theia" --version

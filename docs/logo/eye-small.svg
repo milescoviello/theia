@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- theia at icon sizes: the same eye with only what survives 16px -->
+  <path d="M 4 32 Q 32 4 60 32" fill="none" stroke="#FFB870" stroke-width="5" stroke-linecap="round"/>
+  <path d="M 21 32 A 11 11 0 0 1 43 32 Z" fill="#F0707E"/>
+  <path d="M 4 32 Q 32 60 60 32" fill="none" stroke="#2A9D8F" stroke-width="5" stroke-linecap="round" stroke-dasharray="11 6" stroke-dashoffset="-3"/>
+</svg>

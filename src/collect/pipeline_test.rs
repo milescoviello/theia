@@ -7,7 +7,7 @@ use super::*;
 use crate::config::{Config, Discover, Proxmox, Skip};
 use std::path::{Path, PathBuf};
 
-const MAIN: &str = r#"@@fleet:resources
+const MAIN: &str = r#"@@theia:resources
 [{"id":"node/alpha","type":"node","node":"alpha","status":"online","cpu":0.25,"maxcpu":8,"mem":4000000000,"maxmem":16000000000,"uptime":86400},
  {"id":"node/beta","type":"node","node":"beta","status":"offline"},
  {"id":"qemu/101","type":"qemu","node":"alpha","name":"web","status":"running","vmid":101,"cpu":0.5,"maxcpu":2,"mem":1073741824,"maxmem":2147483648,"uptime":3600},
@@ -15,39 +15,39 @@ const MAIN: &str = r#"@@fleet:resources
  {"id":"qemu/103","type":"qemu","node":"alpha","name":"trap","status":"running","vmid":103,"cpu":0.01,"maxcpu":1,"mem":1,"maxmem":2,"uptime":5},
  {"id":"qemu/104","type":"qemu","node":"alpha","name":"moved","status":"running","vmid":104,"cpu":0.01,"maxcpu":1,"mem":1,"maxmem":2,"uptime":5},
  {"id":"qemu/105","type":"qemu","node":"beta","name":"island","status":"unknown","vmid":105}]
-@@fleet:status
+@@theia:status
 [{"type":"cluster","name":"lab"},{"type":"node","name":"alpha","ip":"192.0.2.10","online":1,"local":1},{"type":"node","name":"beta","ip":"192.0.2.11","online":0}]
-@@fleet:conf /etc/pve/nodes/alpha/qemu-server/101.conf
+@@theia:conf /etc/pve/nodes/alpha/qemu-server/101.conf
 net0: virtio=BC:24:11:00:00:01,bridge=vmbr0
-@@fleet:conf /etc/pve/nodes/alpha/lxc/102.conf
+@@theia:conf /etc/pve/nodes/alpha/lxc/102.conf
 hostname: dns
 net0: name=eth0,bridge=vmbr0,hwaddr=BC:24:11:00:00:02,ip=192.0.2.53/24,type=veth
-@@fleet:conf /etc/pve/nodes/alpha/qemu-server/103.conf
+@@theia:conf /etc/pve/nodes/alpha/qemu-server/103.conf
 agent: 1
 net0: virtio=BC:24:11:00:00:03,bridge=vmbr0
-@@fleet:conf /etc/pve/nodes/alpha/qemu-server/104.conf
+@@theia:conf /etc/pve/nodes/alpha/qemu-server/104.conf
 agent: 1
 net0: virtio=BC:24:11:00:00:04,bridge=vmbr0
 "#;
 
-const NODE: &str = r#"@@fleet:neigh
+const NODE: &str = r#"@@theia:neigh
 [{"dst":"192.0.2.44","lladdr":"bc:24:11:00:00:04","state":["REACHABLE"]},
  {"dst":"192.0.2.33","lladdr":"bc:24:11:00:00:03","state":["REACHABLE"]}]
-@@fleet:agent 104
+@@theia:agent 104
 No QEMU guest agent configured
 "#;
 
 fn report(host: &str, mac: &str, ip: &str, docker: &str) -> String {
     format!(
-        "@@fleet:now\n1700000000\n@@fleet:hostname\n{host}\n@@fleet:uptime\n100.0 1.0\n@@fleet:nproc\n2\n\
-         @@fleet:ifaces\nlo 00:00:00:00:00:00 127.0.0.1/8\neth0 {mac} {ip}/24\n{docker}\
-         @@fleet:stat\ncpu 1 0 1 8 0 0 0 0\ncpu 2 0 2 16 0 0 0 0\n"
+        "@@theia:now\n1700000000\n@@theia:hostname\n{host}\n@@theia:uptime\n100.0 1.0\n@@theia:nproc\n2\n\
+         @@theia:ifaces\nlo 00:00:00:00:00:00 127.0.0.1/8\neth0 {mac} {ip}/24\n{docker}\
+         @@theia:stat\ncpu 1 0 1 8 0 0 0 0\ncpu 2 0 2 16 0 0 0 0\n"
     )
 }
 
-const DOCKER: &str = "@@fleet:docker docker\n@@fleet:ps\n\
+const DOCKER: &str = "@@theia:docker docker\n@@theia:ps\n\
     {\"ID\":\"aaaaaaaaaaaa\",\"Names\":\"app\",\"Image\":\"app:1\",\"State\":\"running\",\"Status\":\"Up 1 hour\",\"Ports\":\"0.0.0.0:8080->80/tcp\",\"Labels\":\"\"}\n\
-    @@fleet:inspect\n\"aaaaaaaaaaaa00\"|{\"Status\":\"running\",\"StartedAt\":\"2023-11-14T21:13:20Z\",\"ExitCode\":0}|0|\"always\"|\"bridge\"\n";
+    @@theia:inspect\n\"aaaaaaaaaaaa00\"|{\"Status\":\"running\",\"StartedAt\":\"2023-11-14T21:13:20Z\",\"ExitCode\":0}|0|\"always\"|\"bridge\"\n";
 
 /// A stand-in for ssh: finds the target and the remote command in its
 /// arguments, logs the call, and answers with `<dir>/<target>[.<what>]`, or
@@ -72,7 +72,7 @@ case "$cmd" in
   pct\ exec*) what=".pct$(echo "$cmd" | awk '{{print $3}}')" ;;
   *) case "$input" in
        *pvesh*) what=.main ;;
-       *@@fleet:neigh*) what=.node ;;
+       *@@theia:neigh*) what=.node ;;
        *) what= ;;
      esac ;;
 esac
@@ -90,7 +90,7 @@ exit 255
 }
 
 fn temp_dir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("fleet-pipeline-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("theia-pipeline-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

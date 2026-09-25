@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- theia: an eye made of a sunrise and its reflection.
+       Above the horizon is lit and seen directly; below is only a
+       reflection, known secondhand, so it is broken. The iris is a ring
+       around a core: a thing running inside a thing. -->
+  <defs>
+    <linearGradient id="sun" x1="0" y1="120" x2="0" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFD66E"/>
+      <stop offset="1" stop-color="#F0707E"/>
+    </linearGradient>
+  </defs>
+  <path d="M 36 256 Q 256 16 476 256" fill="none" stroke="url(#sun)" stroke-width="26" stroke-linecap="round"/>
+  <path d="M 178 256 A 78 78 0 0 1 334 256" fill="none" stroke="url(#sun)" stroke-width="24" stroke-linecap="round"/>
+  <path d="M 216 256 A 40 40 0 0 1 296 256 Z" fill="url(#sun)"/>
+  <line x1="36" y1="256" x2="476" y2="256" stroke="#F0707E" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 36 256 Q 256 496 476 256" fill="none" stroke="#2A9D8F" stroke-width="22" stroke-linecap="round" stroke-dasharray="70 36" stroke-dashoffset="-18"/>
+  <g stroke="#2A9D8F" stroke-width="18" stroke-linecap="round">
+    <line x1="186" y1="296" x2="326" y2="296"/>
+    <line x1="222" y1="332" x2="290" y2="332" opacity="0.7"/>
+  </g>
+</svg>

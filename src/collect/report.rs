@@ -13,13 +13,13 @@ use serde::Deserialize;
 /// interval long enough to mean something.
 pub const SCRIPT: &str = r#"
 s1=$(head -n1 /proc/stat 2>/dev/null)
-echo '@@fleet:now'; date +%s
-echo '@@fleet:hostname'; hostname 2>/dev/null || cat /etc/hostname 2>/dev/null
-echo '@@fleet:os'; ( . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME" ) || uname -sr
-echo '@@fleet:uptime'; cat /proc/uptime 2>/dev/null
-echo '@@fleet:nproc'; nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null
-echo '@@fleet:mem'; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null
-echo '@@fleet:ifaces'
+echo '@@theia:now'; date +%s
+echo '@@theia:hostname'; hostname 2>/dev/null || cat /etc/hostname 2>/dev/null
+echo '@@theia:os'; ( . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME" ) || uname -sr
+echo '@@theia:uptime'; cat /proc/uptime 2>/dev/null
+echo '@@theia:nproc'; nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null
+echo '@@theia:mem'; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null
+echo '@@theia:ifaces'
 for d in /sys/class/net/*; do
   [ -e "$d" ] || continue
   n=${d##*/}
@@ -31,19 +31,19 @@ D=
 if command -v docker >/dev/null 2>&1; then
   if docker version -f '{{.Server.Version}}' >/dev/null 2>&1; then D=docker
   elif sudo -n docker version -f '{{.Server.Version}}' >/dev/null 2>&1; then D='sudo -n docker'
-  else echo '@@fleet:docker-denied'; docker version -f '{{.Server.Version}}' 2>&1 | tail -n1
+  else echo '@@theia:docker-denied'; docker version -f '{{.Server.Version}}' 2>&1 | tail -n1
   fi
 fi
 if [ -n "$D" ]; then
-  echo "@@fleet:docker $D"
-  echo '@@fleet:ps'; $D ps -a --format '{{json .}}'
-  echo '@@fleet:inspect'
+  echo "@@theia:docker $D"
+  echo '@@theia:ps'; $D ps -a --format '{{json .}}'
+  echo '@@theia:inspect'
   $D ps -aq --no-trunc | xargs -r $D inspect --format '{{json .Id}}|{{json .State}}|{{json .RestartCount}}|{{json .HostConfig.RestartPolicy.Name}}|{{json .HostConfig.NetworkMode}}'
-  echo '@@fleet:stats'; $D stats --no-stream --format '{{json .}}'
+  echo '@@theia:stats'; $D stats --no-stream --format '{{json .}}'
 else
   sleep 1
 fi
-echo '@@fleet:stat'; echo "$s1"; head -n1 /proc/stat 2>/dev/null
+echo '@@theia:stat'; echo "$s1"; head -n1 /proc/stat 2>/dev/null
 "#;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -414,34 +414,34 @@ pub fn parse_size(s: &str) -> Option<u64> {
 mod tests {
     use super::*;
 
-    const OUT: &str = r#"@@fleet:now
+    const OUT: &str = r#"@@theia:now
 1700000000
-@@fleet:hostname
+@@theia:hostname
 box
-@@fleet:os
+@@theia:os
 Debian GNU/Linux 13 (trixie)
-@@fleet:uptime
+@@theia:uptime
 86400.50 1000.00
-@@fleet:nproc
+@@theia:nproc
 4
-@@fleet:mem
+@@theia:mem
 MemTotal:        8000000 kB
 MemAvailable:    6000000 kB
-@@fleet:ifaces
+@@theia:ifaces
 docker0 02:42:ac:11:00:01 172.17.0.1/16
 eth0 bc:24:11:00:00:09 192.0.2.40/24
 lo 00:00:00:00:00:00 127.0.0.1/8
 veth1a2b 7e:00:00:00:00:01
-@@fleet:docker sudo -n docker
-@@fleet:ps
+@@theia:docker sudo -n docker
+@@theia:ps
 {"ID":"aaaaaaaaaaaa","Names":"web","Image":"nginx:1","State":"running","Status":"Up 2 hours (healthy)","Ports":"0.0.0.0:8080->80/tcp, [::]:8080->80/tcp","Labels":"com.docker.compose.project=site,com.docker.compose.project.working_dir=/srv/site"}
 {"ID":"bbbbbbbbbbbb","Names":"job","Image":"busybox","State":"exited","Status":"Exited (1) 3 days ago","Ports":"","Labels":""}
-@@fleet:inspect
+@@theia:inspect
 "aaaaaaaaaaaa0000"|{"Status":"running","Running":true,"OOMKilled":false,"ExitCode":0,"StartedAt":"2023-11-14T20:13:20.123456789Z","Health":{"Status":"healthy","FailingStreak":0,"Log":[{"Output":"a|b"}]}}|2|"unless-stopped"|"bridge"
 "bbbbbbbbbbbb0000"|{"Status":"exited","Running":false,"OOMKilled":true,"ExitCode":1,"StartedAt":"2023-11-11T00:00:00.5Z"}|0|"no"|"default"
-@@fleet:stats
+@@theia:stats
 {"ID":"aaaaaaaaaaaa","Name":"web","CPUPerc":"50.00%","MemUsage":"100MiB / 7.629GiB"}
-@@fleet:stat
+@@theia:stat
 cpu  100 0 100 800 0 0 0 0 0 0
 cpu  150 0 150 900 0 0 0 0 0 0
 "#;
@@ -479,9 +479,9 @@ cpu  150 0 150 900 0 0 0 0 0 0
 
     #[test]
     fn docker_denied_and_absent() {
-        let r = parse("@@fleet:docker-denied\npermission denied while trying to connect\n");
+        let r = parse("@@theia:docker-denied\npermission denied while trying to connect\n");
         assert!(matches!(r.docker, Docker::Denied(ref m) if m.starts_with("permission denied")));
-        assert!(matches!(parse("@@fleet:hostname\nx\n").docker, Docker::Absent));
+        assert!(matches!(parse("@@theia:hostname\nx\n").docker, Docker::Absent));
     }
 
     #[test]

@@ -18,7 +18,7 @@ pub struct Output {
     pub stdout: String,
 }
 
-/// Options shared by every ssh fleet starts. Connections are multiplexed, so
+/// Options shared by every ssh theia starts. Connections are multiplexed, so
 /// after the first read a host costs one round trip, and a shell opened from
 /// the browser starts instantly.
 fn ssh_opts(interactive: bool) -> Vec<String> {
