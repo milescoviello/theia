@@ -5,7 +5,7 @@
 # theia
 
 A terminal browser for a homelab. Every Proxmox node, VM and container,
-every Docker container inside them, and any other machine you can ssh into,
+every Docker container inside them, and any other machine reachable over ssh,
 in one live list: each thing nested under the thing it runs on, with a
 shell, its logs or its web UI one key away.
 
@@ -20,9 +20,9 @@ shell, its logs or its web UI one key away.
 ●     126 dns                   lxc    <1%    37M/1.0G   34d  192.0.2.53
 ```
 
-Nothing is installed on the machines it reads. It uses your own `ssh`, so
-your keys, agent and `~/.ssh/config` all apply, and it only runs read-only
-commands (listed [below](#what-runs-on-your-machines)).
+Nothing is installed on the machines it reads. It uses the local `ssh`, so
+the usual keys, agent and `~/.ssh/config` all apply, and it only runs
+read-only commands (listed [below](#what-runs-on-the-machines)).
 
 ## Install
 
@@ -32,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/milescoviello/theia/main/install.sh
 
 That fetches a prebuilt static binary for Linux (x86_64, aarch64) or macOS,
 checks its checksum, and installs it to `~/.local/bin`, along with `th` as
-a short name for it (unless you already have a `th`). From a clone,
+a short name for it (unless a `th` already exists). From a clone,
 `./install.sh --build` builds it with cargo instead.
 
 ## Getting started
@@ -106,23 +106,23 @@ For each running guest, theia needs a way in:
   inside the container is needed, not even ssh.
 - **VMs** are entered over ssh. theia takes the addresses Proxmox knows for
   the VM's MAC (guest agent first, then ARP), and tries each user in
-  `discover.users` once (by default your login name, then `root`). The one
+  `discover.users` once (by default the local login name, then `root`). The one
   that works is remembered, so after the first run each guest costs one
   ssh round trip per refresh. A guest nobody could enter is left alone for
-  `retry_hours` (6 by default), or until you press `R`.
-- **Docker** is found inside whatever theia can enter. If your user can't
+  `retry_hours` (6 by default), or until `R` is pressed.
+- **Docker** is found inside whatever theia can enter. If the user can't
   reach the Docker socket but has passwordless sudo, `sudo -n docker` is
   used. Otherwise the guest says Docker is installed but not readable.
 
-A machine you list in `hosts` that turns out to be a Proxmox guest is shown
-as that guest, and is read the way you configured rather than probed.
+A machine listed in `hosts` that turns out to be a Proxmox guest is shown
+as that guest, and is read the way it was configured rather than probed.
 
 ### Guests to leave alone
 
 `discover.skip` takes names or VMIDs. A skipped guest gets no ssh
 attempt, no `pct exec`, and no guest agent query. Put anything there that
 would treat a login attempt as an event: a honeypot, a machine with an
-aggressive fail2ban, something you're not allowed to touch.
+aggressive fail2ban, anything off limits.
 
 ```toml
 [discover]
@@ -150,7 +150,7 @@ skip = ["honeypot", 200]
 Clicking a row selects it; clicking it again opens a shell.
 
 The details pane shows the exact command each key will run, so nothing
-happens that you couldn't have typed yourself.
+happens that couldn't have been typed by hand.
 
 | | |
 |---|---|
@@ -164,7 +164,7 @@ A container that exited is `·` whatever its exit code, because `docker
 stop` itself often ends in 137 or 143; the code is in the details. A
 container the kernel killed for memory is `○`.
 
-## What runs on your machines
+## What runs on the machines
 
 All of it is read-only.
 
@@ -196,7 +196,7 @@ The preview pane additionally runs `docker logs --tail 40` or
 | `~/.config/theia/config.toml` | the config (`--write-config` makes one) |
 | `~/.cache/theia/snapshot.json` | the last snapshot, so the browser opens instantly |
 | `~/.cache/theia/discovery.json` | the way into each guest, and why not, where nothing worked |
-| `~/.cache/theia/state.json` | which branches you folded |
+| `~/.cache/theia/state.json` | which branches are folded |
 | `~/.cache/theia/ctl/` | ssh connection sockets (`ControlMaster`), kept 5 minutes |
 
 ## Other ways to run it
