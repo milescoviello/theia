@@ -236,3 +236,5 @@ carry the same meaning throughout: gold is lit (up), rose is the horizon
 ## License
 
 MIT
+
+More projects: [milescoviello.com](https://milescoviello.com)
